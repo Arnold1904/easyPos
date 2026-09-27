@@ -56,7 +56,7 @@ const UI = {
         const savedTheme = localStorage.getItem('pos_theme') || 'light';
         document.documentElement.setAttribute('data-bs-theme', savedTheme);
 
-        const savedColor = localStorage.getItem('pos_primary_color') || '#f97316';
+        const savedColor = localStorage.getItem('pos_primary_color') || '#10b981';
         document.documentElement.style.setProperty('--pos-primary', savedColor);
         document.documentElement.style.setProperty('--pos-primary-hover', savedColor);
 
@@ -76,76 +76,97 @@ const UI = {
     updateThemeIcon(theme) {
         const icon = document.getElementById('themeIcon');
         if (icon) {
-            icon.className = theme === 'dark' ? 'fa-solid fa-sun text-warning fs-6' : 'fa-solid fa-moon text-secondary fs-6';
+            icon.className = theme === 'dark' ? 'fa-solid fa-sun text-warning fs-5' : 'fa-regular fa-moon text-secondary fs-5';
         }
     },
 
     // -----------------------------------------------------------------
-    // RENDERIZADO DEL SIDEBAR SEGÚN ROL
+    // RENDERIZADO DEL SIDEBAR SEGÚN ROL (CATEGORIZADO Y RESPONSIVE)
     // -----------------------------------------------------------------
     renderSidebar(seccionActiva = '') {
         const u = window.Auth ? window.Auth.obtenerUsuarioActual() : null;
-        const rol = u ? u.rol : 'admin';
-        const nombre = u ? u.nombre : 'Usuario';
+        const rol = u ? (u.rol || 'admin') : 'admin';
+        const nombre = u ? (u.nombre || 'Administrador General') : 'Administrador General';
 
-        // Definición de ítems con sus roles permitidos
-        const items = [
-            { id: 'dashboard', href: 'index.html', label: 'Panel Principal', icon: 'fa-chart-pie', roles: ['admin'] },
-            { id: 'mesas', href: 'mesas.html', label: 'Plano de Mesas', icon: 'fa-chair', roles: ['admin', 'mesero', 'cajero'] },
-            { id: 'pedidos', href: 'pedidos.html', label: 'Comandas / POS', icon: 'fa-receipt', roles: ['admin', 'mesero', 'cajero'] },
-            { id: 'cocina', href: 'cocina.html', label: 'Monitor Cocina', icon: 'fa-fire-burner', roles: ['admin', 'cocina'] },
-            { id: 'caja', href: 'caja.html', label: 'Caja y Cobro', icon: 'fa-cash-register', roles: ['admin', 'cajero'] },
-            { id: 'inventario', href: 'inventario.html', label: 'Inventario y Compras', icon: 'fa-boxes-stacked', roles: ['admin'] },
-            { id: 'ventas', href: 'ventas.html', label: 'Reporte de Ventas', icon: 'fa-chart-line', roles: ['admin', 'cajero'] },
-            { id: 'turnos', href: 'turnos.html', label: 'Turnos de Caja', icon: 'fa-clock-rotate-left', roles: ['admin', 'cajero'] },
-            { id: 'configuraciones', href: 'configuraciones.html', label: 'Ajustes del Sistema', icon: 'fa-gear', roles: ['admin'] }
+        // Estructura de navegación con categorías (Screenshot 2)
+        const categorias = [
+            {
+                nombre: 'PRINCIPAL',
+                items: [
+                    { id: 'dashboard', href: 'index.html', label: 'Inicio / Panel', icon: 'fa-gauge-high', roles: ['admin'] }
+                ]
+            },
+            {
+                nombre: 'OPERACIONES',
+                items: [
+                    { id: 'mesas', href: 'mesas.html', label: 'Mesas', icon: 'fa-chair', roles: ['admin', 'mesero', 'cajero'] },
+                    { id: 'pedidos', href: 'pedidos.html', label: 'Pedidos', icon: 'fa-receipt', roles: ['admin', 'mesero', 'cajero'] },
+                    { id: 'cocina', href: 'cocina.html', label: 'Cocina', icon: 'fa-fire-burner', roles: ['admin', 'cocina'] },
+                    { id: 'caja', href: 'caja.html', label: 'Caja', icon: 'fa-cash-register', roles: ['admin', 'cajero'] },
+                    { id: 'ventas', href: 'ventas.html', label: 'Ventas', icon: 'fa-chart-line', roles: ['admin', 'cajero'] },
+                    { id: 'inventario', href: 'inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked', roles: ['admin'] }
+                ]
+            },
+            {
+                nombre: 'ADMINISTRACIÓN',
+                items: [
+                    { id: 'configuraciones', href: 'configuraciones.html', label: 'Configuración', icon: 'fa-gear', roles: ['admin'] }
+                ]
+            }
         ];
 
         let menuHtml = '';
-        items.forEach(it => {
-            if (it.roles.includes(rol)) {
-                const isActive = (seccionActiva === it.id) ? 'active' : '';
-                menuHtml += `
-                    <li>
-                        <a href="${it.href}" class="nav-link ${isActive}" title="${it.label}">
-                            <i class="fa-solid ${it.icon}"></i>
-                            <span>${it.label}</span>
-                        </a>
-                    </li>
-                `;
+        categorias.forEach(cat => {
+            const itemsVisibles = cat.items.filter(it => it.roles.includes(rol));
+            if (itemsVisibles.length > 0) {
+                menuHtml += `<li class="sidebar-category-header">${cat.nombre}</li>`;
+                itemsVisibles.forEach(it => {
+                    const isActive = (seccionActiva === it.id) ? 'active' : '';
+                    menuHtml += `
+                        <li class="sidebar-item-wrapper">
+                            <a href="${it.href}" class="sidebar-menu-link ${isActive}" title="${it.label}">
+                                <i class="fa-solid ${it.icon} nav-icon"></i>
+                                <span class="nav-label">${it.label}</span>
+                            </a>
+                        </li>
+                    `;
+                });
             }
         });
 
         const sidebarContainer = document.getElementById('sidebarContainer');
         if (sidebarContainer) {
             sidebarContainer.innerHTML = `
-                <div class="sidebar" id="sidebarNav">
+                <aside class="sidebar" id="sidebarNav">
                     <div class="sidebar-brand-container">
-                        <a href="index.html" class="sidebar-brand">
-                            <i class="fa-solid fa-utensils fs-4 text-warning"></i>
-                            <span class="fw-bold">PosRestaurante</span>
+                        <a href="index.html" class="sidebar-brand-link text-decoration-none" title="Pizzería La Jugada">
+                            <img src="uploads/logo/logo_1789370051.png" alt="Logo" class="sidebar-logo-img">
+                            <span class="sidebar-brand-text">Pizzería La Jugada</span>
                         </a>
                         <button type="button" class="pin-sidebar-btn d-none d-lg-block" id="pinSidebarBtn" title="Fijar barra lateral">
                             <i class="fa-solid fa-thumbtack"></i>
+                        </button>
+                        <button type="button" class="close-sidebar-btn d-lg-none" id="closeSidebarBtn" title="Cerrar menú">
+                            <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
                     <ul class="sidebar-menu">
                         ${menuHtml}
                     </ul>
-                    <div class="p-3 border-top border-secondary border-opacity-25 mt-auto">
-                        <div class="d-flex align-items-center gap-2 text-white">
-                            <i class="fa-solid fa-circle-user fs-4 text-warning"></i>
-                            <div class="footer-text text-truncate" style="font-size: 0.85rem;">
-                                <div class="fw-bold text-truncate">${escapeHtml(nombre)}</div>
-                                <span class="badge bg-warning-subtle text-warning-emphasis text-uppercase" style="font-size: 0.65rem;">${escapeHtml(rol)}</span>
+                    <div class="sidebar-footer">
+                        <div class="sidebar-footer-info">
+                            <div class="sidebar-status-dot" title="Sistema en línea"></div>
+                            <div class="footer-version-text">
+                                <div class="version-label">Versión 1.0</div>
+                                <div class="system-label">POS Sistema</div>
                             </div>
                         </div>
                     </div>
-                </div>
+                </aside>
                 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
             `;
 
-            // Event listener fijar sidebar
+            // Fijar barra lateral (Desktop)
             const pinBtn = document.getElementById('pinSidebarBtn');
             if (pinBtn) {
                 pinBtn.addEventListener('click', () => {
@@ -154,7 +175,16 @@ const UI = {
                 });
             }
 
-            // Event listener backdrop móvil
+            // Cerrar menú móvil con botón X
+            const closeBtn = document.getElementById('closeSidebarBtn');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', () => {
+                    document.getElementById('sidebarNav')?.classList.remove('mobile-open');
+                    document.getElementById('sidebarBackdrop')?.classList.remove('active');
+                });
+            }
+
+            // Cerrar menú móvil al tocar el backdrop
             const backdrop = document.getElementById('sidebarBackdrop');
             if (backdrop) {
                 backdrop.addEventListener('click', () => {
@@ -170,27 +200,29 @@ const UI = {
             topbarContainer.innerHTML = `
                 <header class="top-navbar">
                     <div class="d-flex align-items-center gap-3">
-                        <button type="button" class="btn btn-outline-secondary d-lg-none" id="mobileMenuBtn">
+                        <button type="button" class="btn btn-outline-secondary d-lg-none" id="mobileMenuBtn" aria-label="Abrir menú lateral">
                             <i class="fa-solid fa-bars"></i>
                         </button>
-                        <h5 class="mb-0 fw-bold d-none d-sm-block text-truncate" id="paginaTituloDisplay"></h5>
+                        <h4 class="mb-0 fw-bold" id="paginaTituloDisplay"></h4>
+                        <div id="topbarActionsSlot" class="d-none d-md-flex align-items-center gap-2 ms-2"></div>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-light border rounded-circle p-2" id="themeToggleBtn" title="Cambiar tema">
-                            <i class="fa-solid fa-moon text-secondary fs-6" id="themeIcon"></i>
+                    <div class="d-flex align-items-center gap-3">
+                        <!-- Botón Tema Oscuro / Claro -->
+                        <button type="button" class="btn btn-sm rounded-circle d-flex align-items-center justify-content-center theme-btn" id="themeToggleBtn" title="Cambiar tema">
+                            <i class="fa-regular fa-moon fs-5" id="themeIcon"></i>
                         </button>
-                        <div class="dropdown">
-                            <button class="btn btn-light border dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown">
-                                <i class="fa-solid fa-user-circle fs-5 text-secondary"></i>
-                                <span class="d-none d-md-inline small fw-semibold">${escapeHtml(nombre)}</span>
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
-                                <li><h6 class="dropdown-header">${escapeHtml(nombre)} (${escapeHtml(rol.toUpperCase())})</h6></li>
-                                <li><a class="dropdown-item" href="configuraciones.html"><i class="fa-solid fa-gear me-2"></i>Ajustes</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li><button class="dropdown-item text-danger" type="button" onclick="Auth.cerrarSesion()"><i class="fa-solid fa-right-from-bracket me-2"></i>Cerrar Sesión</button></li>
-                            </ul>
+
+                        <!-- Usuario Actual -->
+                        <div class="d-none d-sm-flex flex-column text-end">
+                            <span class="fw-bold text-dark lh-sm" id="topbarUserName" style="font-size: 0.95rem;">${escapeHtml(nombre)}</span>
+                            <span class="badge align-self-end mt-1 badge-role-${rol || 'admin'}" id="topbarUserRole">${escapeHtml(rol.toUpperCase())}</span>
                         </div>
+
+                        <!-- Botón Salir -->
+                        <button type="button" class="btn btn-outline-danger btn-sm px-3 py-1 d-flex align-items-center gap-2 fw-semibold btn-salir" onclick="Auth.cerrarSesion()">
+                            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                            <span>Salir</span>
+                        </button>
                     </div>
                 </header>
             `;

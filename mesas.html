@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Plano de Mesas - POS Restaurante</title>
+    <title>Gestión de Mesas y Salón - POS Restaurante</title>
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome 6.5.2 -->
@@ -22,39 +22,154 @@
             <!-- Topbar Dinámico -->
             <div id="topbarContainer"></div>
 
-            <main class="p-3 p-lg-4 flex-grow-1">
-                <!-- Barra de Estadísticas y Filtros -->
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-                    <div class="d-flex flex-wrap gap-2" id="btnFiltrosMesas">
-                        <button type="button" class="btn btn-sm btn-outline-secondary active" onclick="filtrarMesas('todas')">
-                            Todas (<span id="cntTotalMesas">0</span>)
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" onclick="filtrarMesas('disponible')">
-                            <i class="fa-solid fa-circle me-1 text-success"></i> Disponibles (<span id="cntMesasDisp">0</span>)
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="filtrarMesas('ocupada')">
-                            <i class="fa-solid fa-circle me-1 text-danger"></i> Ocupadas (<span id="cntMesasOcup">0</span>)
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="filtrarMesas('reservada')">
-                            <i class="fa-solid fa-circle me-1 text-primary"></i> Reservadas (<span id="cntMesasRes">0</span>)
-                        </button>
+            <main class="p-3 p-lg-4 p-xl-5 flex-grow-1">
+                <!-- Header de Gestión de Mesas -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+                    <div>
+                        <h2 class="fw-bold mb-1 d-flex align-items-center gap-2 text-dark" style="font-size: 1.85rem;">
+                            <i class="fa-solid fa-chair text-warning"></i>
+                            <span>Gestión de Mesas y Salón</span>
+                        </h2>
+                        <p class="text-secondary mb-0" style="font-size: 0.95rem;">
+                            Selecciona una mesa para tomar su pedido o haz clic en el marcador superior derecho para reservarla.
+                        </p>
                     </div>
-
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cargarMesas()">
-                            <i class="fa-solid fa-rotate me-1"></i> Refrescar
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <!-- Botón Nueva Mesa (Solo visible para Administrador) -->
+                        <button type="button" class="btn text-white px-3 py-2 fw-semibold d-none align-items-center gap-2 shadow-sm" id="btnNuevaMesa" onclick="abrirModalCrearMesa()" style="background-color: #10b981; border: none; border-radius: 8px;">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Nueva Mesa</span>
                         </button>
-                        <button type="button" class="btn btn-sm btn-pos-primary" onclick="guardarDistribucionPlano()">
-                            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Distribución
+
+                        <a href="pedidos.html" class="btn btn-outline-secondary px-3 py-2 fw-semibold d-flex align-items-center gap-2 shadow-sm bg-white" style="border-radius: 8px;">
+                            <i class="fa-solid fa-receipt text-primary"></i>
+                            <span>Ir a Pedidos</span>
+                        </a>
+
+                        <!-- Botón Configurar Plano (Solo visible para Administrador) -->
+                        <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-semibold d-none align-items-center gap-2 shadow-sm bg-white" id="btnToggleConfigPlano" onclick="toggleModoConfigPlano()" style="border-radius: 8px;">
+                            <i class="fa-solid fa-gear"></i>
+                            <span>Configurar Plano</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Contenedor del Plano Visual -->
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body p-2 p-md-3">
-                        <div class="floorplan-area" id="floorplanArea">
-                            <!-- Mesas renderizadas dinámicamente -->
+                <!-- 4 Tarjetas KPI de Estado -->
+                <div class="row g-3 mb-4">
+                    <!-- Total Mesas -->
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card active-filter" data-filter="todas" style="cursor: pointer;" onclick="filtrarMesasPorEstado('todas', this)" title="Ver todas las mesas">
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span class="text-secondary small fw-medium">Total Mesas</span>
+                                    <h2 class="fw-bold mb-0 text-dark mt-1" id="cntTotalMesas">0</h2>
+                                </div>
+                                <div class="stat-icon-circle bg-blue-subtle text-primary">
+                                    <i class="fa-solid fa-chair fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Disponibles -->
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card" data-filter="disponible" style="cursor: pointer;" onclick="filtrarMesasPorEstado('disponible', this)" title="Filtrar disponibles">
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span class="text-secondary small fw-medium">Disponibles</span>
+                                    <h2 class="fw-bold mb-0 mt-1" id="cntMesasDisp" style="color: #10b981;">0</h2>
+                                </div>
+                                <div class="stat-icon-circle bg-emerald-subtle" style="color: #059669;">
+                                    <i class="fa-solid fa-check fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Ocupadas -->
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card" data-filter="ocupada" style="cursor: pointer;" onclick="filtrarMesasPorEstado('ocupada', this)" title="Filtrar ocupadas">
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span class="text-secondary small fw-medium">Ocupadas</span>
+                                    <h2 class="fw-bold mb-0 mt-1" id="cntMesasOcup" style="color: #ef4444;">0</h2>
+                                </div>
+                                <div class="stat-icon-circle bg-rose-subtle" style="color: #dc2626;">
+                                    <i class="fa-solid fa-user-group fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Reservadas -->
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card" data-filter="reservada" style="cursor: pointer;" onclick="filtrarMesasPorEstado('reservada', this)" title="Filtrar reservadas">
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span class="text-secondary small fw-medium">Reservadas</span>
+                                    <h2 class="fw-bold mb-0 mt-1" id="cntMesasRes" style="color: #d97706;">0</h2>
+                                </div>
+                                <div class="stat-icon-circle bg-amber-subtle" style="color: #b45309;">
+                                    <i class="fa-solid fa-clock fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sección Salón y Mesas (Cuadrícula / Plano) -->
+                <div class="card border-0 shadow-sm rounded-4 mb-4">
+                    <div class="card-header bg-transparent border-0 pt-3 pb-2 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                                <i class="fa-solid fa-chair text-primary"></i> Salón y Mesas
+                            </h5>
+                            <!-- Switch Plano / Cuadrícula -->
+                            <div class="btn-group btn-group-sm p-1 rounded-pill view-toggle-group">
+                                <button type="button" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold text-secondary" id="btnVistaPlano" onclick="cambiarVista('plano')">
+                                    <i class="fa-solid fa-map me-1"></i> Plano
+                                </button>
+                                <button type="button" class="btn btn-sm rounded-pill px-3 py-1 fw-semibold text-white active" id="btnVistaCuadricula" onclick="cambiarVista('cuadricula')" style="background-color: #475569;">
+                                    <i class="fa-solid fa-table-cells me-1"></i> Cuadrícula
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Leyenda de Estados -->
+                        <div class="d-flex align-items-center gap-3 small fw-semibold text-secondary">
+                            <span class="d-flex align-items-center gap-1.5">
+                                <span class="legend-dot" style="background-color: #10b981;"></span> Disp.
+                            </span>
+                            <span class="d-flex align-items-center gap-1.5">
+                                <span class="legend-dot" style="background-color: #ef4444;"></span> Ocup.
+                            </span>
+                            <span class="d-flex align-items-center gap-1.5">
+                                <span class="legend-dot" style="background-color: #f59e0b;"></span> Resv.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="card-body px-4 pb-4 pt-2">
+                        <!-- Vista Cuadrícula -->
+                        <div id="vistaCuadriculaContainer">
+                            <div class="row g-3" id="gridMesasCuadricula">
+                                <div class="col-12 text-center py-5 text-muted">
+                                    <span class="spinner-border spinner-border-sm me-2"></span> Cargando mesas...
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Vista Plano Interactivo (Drag & Drop) -->
+                        <div id="vistaPlanoContainer" class="d-none">
+                            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                <small class="text-muted"><i class="fa-solid fa-arrows-up-down-left-right me-1"></i> Arrastra las mesas para organizar el salón físico</small>
+                                <button type="button" class="btn btn-sm text-white px-3 fw-semibold shadow-sm" id="btnGuardarPlanoSubmit" style="background-color: #10b981; border: none; border-radius: 6px;" onclick="guardarDistribucionPlano()">
+                                    <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Distribución
+                                </button>
+                            </div>
+                            <div class="floorplan-area" id="floorplanArea">
+                                <!-- Mesas renderizadas en coordenadas 2D -->
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -63,30 +178,120 @@
     </div>
 
     <!-- Modal de Acción en Mesa -->
-    <div class="modal fade" id="modalAccionMesa" tabindex="-1">
+    <div class="modal fade" id="modalAccionMesa" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold" id="modalMesaTitulo">Mesa</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2" id="modalMesaTitulo">
+                        <i class="fa-solid fa-chair text-primary"></i>
+                        <span>Mesa</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
-                <div class="modal-body text-center py-4">
+                <div class="modal-body text-center p-4">
                     <div class="mb-3">
-                        <span class="fs-6" id="modalMesaEstadoBadge">DISPONIBLE</span>
+                        <span class="badge px-3 py-2 fs-6 rounded-pill" id="modalMesaEstadoBadge">DISPONIBLE</span>
                     </div>
-                    <p class="text-muted small mb-4">Selecciona la acción a realizar en esta mesa:</p>
+                    <div class="text-secondary small mb-4" id="modalMesaSubtexto">Capacidad: 4 personas</div>
+
                     <div class="d-grid gap-2">
-                        <a href="#" class="btn btn-pos-primary py-2" id="btnModalComandar">
-                            <i class="fa-solid fa-receipt me-2"></i> Abrir / Tomar Comanda
+                        <!-- Abrir o Ver Comanda (Admin, Mesero, Cajero) -->
+                        <a href="#" class="btn py-2 text-white fw-semibold d-flex align-items-center justify-content-center gap-2 shadow-sm rounded-3" id="btnModalComandar" style="background-color: #10b981; border: none;">
+                            <i class="fa-solid fa-receipt"></i>
+                            <span id="btnModalComandarTexto">Abrir / Tomar Comanda</span>
                         </a>
-                        <a href="#" class="btn btn-success py-2 d-none" id="btnModalCobrar">
-                            <i class="fa-solid fa-cash-register me-2"></i> Ir a Cobrar en Caja
+
+                        <!-- Cobrar en Caja (Admin, Cajero) -->
+                        <a href="#" class="btn btn-primary py-2 fw-semibold d-none align-items-center justify-content-center gap-2 shadow-sm rounded-3" id="btnModalCobrar">
+                            <i class="fa-solid fa-cash-register"></i>
+                            <span>Ir a Cobrar en Caja</span>
                         </a>
-                        <button type="button" class="btn btn-outline-primary py-2" id="btnModalToggleReserva" onclick="alternarReservaDesdeModal()">
-                            <i class="fa-solid fa-bookmark me-2"></i> Marcar como Reservada
+
+                        <!-- Reservar / Liberar (Admin, Mesero) -->
+                        <button type="button" class="btn btn-outline-warning py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 rounded-3 text-dark" id="btnModalToggleReserva" onclick="alternarReservaDesdeModal()">
+                            <i class="fa-solid fa-bookmark text-warning"></i>
+                            <span id="btnModalToggleReservaTexto">Marcar como Reservada</span>
+                        </button>
+
+                        <!-- Acciones Administrativas (CRUD: Editar / Eliminar - Solo Admin) -->
+                        <div id="seccionAdminMesa" class="d-none pt-3 mt-2 border-top">
+                            <small class="text-muted text-uppercase fw-bold d-block mb-2 text-start" style="font-size: 0.72rem; letter-spacing: 0.5px;">Administración de la Mesa</small>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-outline-secondary w-50 py-2 fw-semibold d-flex align-items-center justify-content-center gap-1 rounded-3" onclick="editarMesaDesdeModal()">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                    <span>Editar Mesa</span>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger w-50 py-2 fw-semibold d-flex align-items-center justify-content-center gap-1 rounded-3" onclick="eliminarMesaDesdeModal()">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>Eliminar Mesa</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Crear / Editar Mesa (CRUD Mesas - Admin) -->
+    <div class="modal fade" id="modalFormMesa" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2 text-dark" id="modalFormMesaTitulo">
+                        <i class="fa-solid fa-chair text-primary"></i>
+                        <span>Nueva Mesa</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formMesaModal" onsubmit="guardarMesaFormulario(event)">
+                    <div class="modal-body p-4">
+                        <input type="hidden" id="mesaFormId" value="">
+                        
+                        <div class="mb-3">
+                            <label for="mesaFormNumero" class="form-label small fw-semibold text-secondary">Nombre o Número de Mesa <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="fa-solid fa-tag text-secondary"></i></span>
+                                <input type="text" class="form-control" id="mesaFormNumero" placeholder="Ej: Mesa 1, Terraza 2, Barra 3..." required>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-6">
+                                <label for="mesaFormCapacidad" class="form-label small fw-semibold text-secondary">Capacidad (Personas) <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fa-solid fa-user-group text-secondary"></i></span>
+                                    <input type="number" class="form-control" id="mesaFormCapacidad" min="1" max="50" value="4" required>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <label for="mesaFormTipo" class="form-label small fw-semibold text-secondary">Forma / Tipo</label>
+                                <select class="form-select" id="mesaFormTipo">
+                                    <option value="cuadrada">Cuadrada</option>
+                                    <option value="redonda">Redonda</option>
+                                    <option value="rectangular">Rectangular</option>
+                                    <option value="barra">Barra / Mostrador</option>
+                                    <option value="vip">Zona VIP</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-2" id="groupMesaEstado">
+                            <label for="mesaFormEstado" class="form-label small fw-semibold text-secondary">Estado Inicial</label>
+                            <select class="form-select" id="mesaFormEstado">
+                                <option value="disponible">Disponible</option>
+                                <option value="reservada">Reservada</option>
+                                <option value="ocupada">Ocupada</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top py-3 px-4 bg-light bg-opacity-50">
+                        <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn text-white px-4 fw-semibold shadow-sm" id="btnGuardarMesaSubmit" style="background-color: #10b981; border: none; border-radius: 6px;">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Mesa
                         </button>
                     </div>
-                </div>
+                </form>
             </div>
         </div>
     </div>

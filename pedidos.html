@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Comandas y Catálogo - POS Restaurante</title>
+    <title>Toma de Pedidos y Comandas - POS Restaurante</title>
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome 6.5.2 -->
@@ -22,109 +22,150 @@
             <!-- Topbar Dinámico -->
             <div id="topbarContainer"></div>
 
-            <main class="p-2 p-md-3 flex-grow-1">
-                <div class="row g-3">
-                    <!-- Columna Izquierda: Catálogo y Filtros -->
-                    <div class="col-12 col-lg-8">
-                        <!-- Cabecera de Tipos de Pedido y Buscador -->
-                        <div class="card border-0 shadow-sm mb-3">
-                            <div class="card-body p-3">
-                                <div class="row g-2 align-items-center">
-                                    <div class="col-12 col-md-6">
-                                        <div class="btn-group w-100" role="group">
-                                            <button type="button" class="btn btn-outline-secondary active" id="btnTipoMesa" onclick="cambiarTipoPedido('mesa')">
-                                                <i class="fa-solid fa-chair me-1"></i> Mesa
-                                            </button>
-                                            <button type="button" class="btn btn-outline-secondary" id="btnTipoLlevar" onclick="cambiarTipoPedido('llevar')">
-                                                <i class="fa-solid fa-bag-shopping me-1"></i> Para Llevar
-                                            </button>
-                                            <button type="button" class="btn btn-outline-secondary" id="btnTipoDom" onclick="cambiarTipoPedido('domicilio')">
-                                                <i class="fa-solid fa-motorcycle me-1"></i> Domicilio
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="col-12 col-md-6">
-                                        <div class="input-group">
-                                            <span class="input-group-text"><i class="fa-solid fa-magnifying-glass text-secondary"></i></span>
-                                            <input type="text" class="form-control" id="inputBuscarProd" placeholder="Buscar por nombre o descripción..." oninput="buscarProductos()">
-                                        </div>
-                                    </div>
-                                </div>
+            <main class="p-3 p-lg-4 p-xl-5 flex-grow-1">
+                <!-- Header de Toma de Pedidos y Comandas -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+                    <div>
+                        <h2 class="fw-bold mb-1 d-flex align-items-center gap-2 text-dark" style="font-size: 1.85rem;">
+                            <i class="fa-solid fa-receipt text-warning"></i> Toma de Pedidos y Comandas
+                        </h2>
+                        <p class="text-secondary mb-0" style="font-size: 0.95rem;">
+                            Selecciona una mesa y agrega productos a la comanda
+                        </p>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <a href="mesas.html" class="btn btn-outline-secondary px-3 py-2 fw-semibold d-flex align-items-center gap-2 shadow-sm bg-white" style="border-radius: 8px;">
+                            <i class="fa-solid fa-chair text-secondary"></i>
+                            <span>Ver Mesas</span>
+                        </a>
+                        <button type="button" class="btn text-white px-3 py-2 fw-semibold d-flex align-items-center gap-2 shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="abrirModalRegistrarProducto()">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Registrar Producto</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-semibold d-flex align-items-center gap-2 shadow-sm bg-white" onclick="abrirModalGestionProductos()" style="border-radius: 8px;">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                            <span>Editar Productos</span>
+                        </button>
+                    </div>
+                </div>
 
-                                <!-- Barra de Categorías -->
-                                <div class="d-flex gap-2 overflow-auto pt-3 pb-1" id="categoriasContainer">
-                                    <!-- Categorías dinámicas -->
-                                </div>
+                <div class="row g-4">
+                    <!-- Columna Izquierda: Catálogo y Filtros -->
+                    <div class="col-12 col-xl-8 col-lg-7">
+                        <!-- Barra de Búsqueda y Contador -->
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                            <div class="position-relative flex-grow-1" style="max-width: 480px;">
+                                <span class="position-absolute top-50 start-0 translate-middle-y ms-3 text-secondary">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                </span>
+                                <input type="text" class="form-control rounded-pill ps-5 pe-5 py-2 shadow-sm" id="inputBuscarProd" placeholder="Buscar por nombre de plato, bebida o ingrediente..." oninput="buscarProductos()">
+                                <button type="button" class="btn btn-link position-absolute top-50 end-0 translate-middle-y me-2 text-secondary p-0" id="btnClearSearch" onclick="limpiarBusqueda()" style="display: none; text-decoration: none;">
+                                    <i class="fa-solid fa-xmark fs-5"></i>
+                                </button>
+                            </div>
+                            <div>
+                                <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill fw-medium shadow-sm" id="badgeTotalDisponibles" style="font-size: 0.85rem;">
+                                    <i class="fa-solid fa-box-open me-1 text-primary"></i> 0 productos disponibles
+                                </span>
                             </div>
                         </div>
 
-                        <!-- Grilla de Productos -->
-                        <div class="row g-2 g-md-3" id="gridProductos">
+                        <!-- Filtros de Categorías (Pills) -->
+                        <div class="d-flex gap-2 overflow-auto pb-3 mb-2" id="categoriasContainer" style="scrollbar-width: thin;">
+                            <!-- Botones tipo Pill generados dinámicamente -->
+                        </div>
+
+                        <!-- Grilla de Productos (4 Columnas) -->
+                        <div class="row g-3" id="gridProductos">
                             <div class="col-12 text-center py-5 text-muted">
-                                <span class="spinner-border spinner-border-sm me-2"></span> Cargando catálogo...
+                                <span class="spinner-border spinner-border-sm me-2"></span> Cargando catálogo de productos...
                             </div>
                         </div>
                     </div>
 
                     <!-- Columna Derecha: Ticket / Comanda Activa -->
-                    <div class="col-12 col-lg-4">
-                        <div class="card border-0 shadow-sm position-sticky" style="top: 80px;">
+                    <div class="col-12 col-xl-4 col-lg-5">
+                        <div class="card border-0 shadow-sm rounded-4 position-sticky" style="top: 85px;">
+                            <!-- Header de Comanda con Botón Limpiar -->
                             <div class="card-header bg-transparent border-bottom p-3 d-flex justify-content-between align-items-center">
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-receipt me-2 text-warning"></i> Comanda Activa</h6>
-                                <span class="badge bg-light text-secondary border small text-uppercase" id="lblTipoPedidoBadge">En Proceso</span>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="stat-icon-circle bg-blue-subtle text-primary" style="width: 34px; height: 34px; border-radius: 8px;">
+                                        <i class="fa-solid fa-receipt"></i>
+                                    </div>
+                                    <h5 class="fw-bold mb-0 text-dark">Comanda</h5>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1 rounded-3 px-2 py-1" onclick="limpiarComanda()" title="Limpiar comanda">
+                                    <i class="fa-solid fa-trash"></i>
+                                    <span>Limpiar</span>
+                                </button>
                             </div>
 
                             <div class="card-body p-3">
-                                <!-- Campos dinámicos según el tipo de pedido -->
+                                <!-- Selector de Tipo de Pedido (Mesa / Llevar / Domicilio) -->
+                                <div class="d-flex gap-2 p-1 bg-light rounded-3 mb-3">
+                                    <button type="button" class="btn btn-order-type flex-fill active" id="btnTipoMesa" onclick="cambiarTipoPedido('mesa')">
+                                        <i class="fa-solid fa-chair me-1"></i> Mesa
+                                    </button>
+                                    <button type="button" class="btn btn-order-type flex-fill" id="btnTipoLlevar" onclick="cambiarTipoPedido('llevar')">
+                                        <i class="fa-solid fa-bag-shopping me-1"></i> Llevar
+                                    </button>
+                                    <button type="button" class="btn btn-order-type flex-fill" id="btnTipoDom" onclick="cambiarTipoPedido('domicilio')">
+                                        <i class="fa-solid fa-motorcycle me-1"></i> Domicilio
+                                    </button>
+                                </div>
+
+                                <!-- Mesa Asignada -->
                                 <div id="secCamposMesa" class="mb-3">
-                                    <label class="form-label small fw-semibold">Mesa del Restaurante</label>
-                                    <select class="form-select form-select-sm" id="comandaMesaSelect"></select>
+                                    <label class="form-label small fw-semibold text-secondary mb-1">Mesa asignada:</label>
+                                    <select class="form-select py-2 rounded-3" id="comandaMesaSelect"></select>
                                 </div>
 
-                                <div id="secCamposLlevar" class="mb-3" style="display: none;">
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-semibold">Nombre del Cliente *</label>
-                                        <input type="text" class="form-control form-control-sm" id="inputClienteLlevar" placeholder="Nombre completo">
-                                    </div>
-                                    <div>
-                                        <label class="form-label small fw-semibold">Teléfono de Contacto</label>
-                                        <input type="text" class="form-control form-control-sm" id="inputTelLlevar" placeholder="Ej: 3001234567">
-                                    </div>
-                                </div>
-
-                                <div id="secCamposDomicilio" class="mb-3" style="display: none;">
-                                    <label class="form-label small fw-semibold">Dirección de Entrega *</label>
-                                    <input type="text" class="form-control form-control-sm" id="inputDirDomicilio" placeholder="Calle, Carrera, N° Apto / Barrio">
-                                </div>
-
-                                <!-- Lista de Productos en la Comanda -->
-                                <div class="overflow-auto border rounded mb-3" style="max-height: 280px;" id="comandaItemsList">
-                                    <!-- Ítems dinámicos -->
-                                </div>
-
-                                <!-- Notas de Cocina -->
+                                <!-- Referencia o Nombre del Cliente -->
                                 <div class="mb-3">
-                                    <input type="text" class="form-control form-control-sm" id="inputNotasGenerales" placeholder="Notas generales para cocina...">
+                                    <input type="text" class="form-control py-2 rounded-3" id="inputClienteRef" placeholder="Nombre de cliente o referencia (Opcional)">
                                 </div>
 
-                                <!-- Resumen de Totales -->
-                                <div class="bg-light p-3 rounded mb-3">
-                                    <div class="d-flex justify-content-between mb-1 small">
-                                        <span class="text-muted">Subtotal:</span>
-                                        <span class="fw-semibold" id="lblComandaSubtotal">$ 0</span>
-                                    </div>
-                                    <div class="d-flex justify-content-between mb-2 small">
-                                        <span class="text-muted">Propina Sugerida (10%):</span>
-                                        <span class="fw-semibold text-secondary" id="lblComandaPropina">$ 0</span>
-                                    </div>
-                                    <div class="d-flex justify-content-between border-top pt-2">
-                                        <span class="fw-bold fs-6">TOTAL:</span>
-                                        <strong class="fs-5 text-pos-primary" id="lblComandaTotal">$ 0</strong>
-                                    </div>
+                                <!-- Campos adicionales para Llevar / Domicilio -->
+                                <div id="secCamposExtraLlevar" class="mb-3" style="display: none;">
+                                    <input type="text" class="form-control form-control-sm mb-2 rounded-3" id="inputTelLlevar" placeholder="Teléfono de contacto (Opcional)">
                                 </div>
 
-                                <button type="button" class="btn btn-pos-primary w-100 py-2 fw-semibold" id="btnEnviarComanda" onclick="enviarComandaACocina()" disabled>
-                                    <i class="fa-solid fa-fire-burner me-2"></i> Confirmar Pedido / Enviar a Cocina
+                                <div id="secCamposExtraDom" class="mb-3" style="display: none;">
+                                    <input type="text" class="form-control form-control-sm mb-2 rounded-3" id="inputTelDom" placeholder="Teléfono de contacto *">
+                                    <input type="text" class="form-control form-control-sm rounded-3" id="inputDirDomicilio" placeholder="Dirección de entrega *">
+                                </div>
+
+                                <!-- Estado Vacío de la Comanda -->
+                                <div id="comandaEmptyState" class="comanda-empty-box border rounded-4 mb-3">
+                                    <div class="comanda-empty-icon">
+                                        <i class="fa-solid fa-bag-shopping"></i>
+                                    </div>
+                                    <h6 class="fw-bold mb-1 text-dark">Comanda vacía</h6>
+                                    <p class="text-secondary small mb-0">Haz clic en los platos o bebidas del catálogo para agregarlos.</p>
+                                </div>
+
+                                <!-- Lista de Productos en la Comanda (Cuando hay ítems) -->
+                                <div id="comandaItemsContainer" class="border rounded-4 mb-3 overflow-auto" style="display: none; max-height: 280px;">
+                                    <div id="comandaItemsList"></div>
+                                </div>
+
+                                <!-- Resumen de Total -->
+                                <div class="d-flex justify-content-between align-items-center mb-3 px-1">
+                                    <div>
+                                        <span class="fw-bold text-dark fs-5">Total:</span>
+                                        <span class="badge bg-light text-secondary border ms-1" id="lblComandaCantItems">0 productos</span>
+                                    </div>
+                                    <strong class="fs-2 fw-bold" style="color: #10b981;" id="lblComandaTotal">$ 0</strong>
+                                </div>
+
+                                <!-- Notas de Cocina / Barra -->
+                                <div class="mb-3">
+                                    <textarea class="form-control rounded-3" id="inputNotasGenerales" rows="2" placeholder="Notas para cocina / barra (ej. sin cebolla, bebidas primero)..."></textarea>
+                                </div>
+
+                                <!-- Botón de Confirmar Pedido -->
+                                <button type="button" class="btn w-100 py-3 text-white fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm" style="background-color: #10b981; border: none; border-radius: 12px; font-size: 1.05rem;" id="btnEnviarComanda" onclick="enviarComandaACocina()" disabled>
+                                    <i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina
                                 </button>
                             </div>
                         </div>
@@ -134,13 +175,275 @@
         </div>
     </div>
 
-    <!-- Modal de Selección de Sabores Interactivo -->
+    <!-- MODAL 1: REGISTRAR / EDITAR PRODUCTO -->
+    <div class="modal fade" id="modalCrearProducto" tabindex="-1" aria-labelledby="modalCrearProductoLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+                <form id="formCrearProducto" onsubmit="guardarProductoSubmit(event)">
+                    <input type="hidden" id="prodFormId" value="">
+                    
+                    <div class="modal-header bg-light p-3 border-bottom">
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="modalCrearProductoLabel">
+                            <i class="fa-solid fa-plus-circle text-primary me-2"></i>Registrar Nuevo Producto
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+
+                    <div class="modal-body p-4">
+                        <!-- Nombre del Producto -->
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small text-secondary">Nombre del Producto <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control rounded-3" id="prod_nombre" placeholder="Ej. Hamburguesa Doble Queso" required>
+                        </div>
+
+                        <!-- Categoría y Precio -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small text-secondary">Categoría <span class="text-danger">*</span></label>
+                                <select class="form-select rounded-3" id="prod_categoria_id" required>
+                                    <!-- Categorías dinámicas -->
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small text-secondary">Precio ($) <span class="text-danger">*</span></label>
+                                <input type="number" step="100" min="0" class="form-control rounded-3" id="prod_precio" placeholder="25000" required>
+                            </div>
+                        </div>
+
+                        <!-- Estado Inicial -->
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small text-secondary">Estado Inicial</label>
+                            <select class="form-select rounded-3" id="prod_estado">
+                                <option value="disponible">Disponible (En menú)</option>
+                                <option value="agotado">Agotado (Sin existencias)</option>
+                            </select>
+                        </div>
+
+                        <!-- Descripción o Ingredientes -->
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small text-secondary">Descripción o Ingredientes</label>
+                            <textarea class="form-control rounded-3" id="prod_descripcion" rows="2" placeholder="Breve detalle de preparación o ingredientes..."></textarea>
+                        </div>
+
+                        <!-- Checkbox / Switch para Sabores (SCREENSHOT 1) -->
+                        <div class="mb-3 p-3 bg-light rounded-3 border">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="prod_tiene_sabores" onchange="toggleSaboresForm()">
+                                <label class="form-check-label fw-bold text-dark" for="prod_tiene_sabores" style="cursor: pointer;">
+                                    <i class="fa-solid fa-pizza-slice text-primary me-1"></i> ¿Este producto tiene Sabores / Variedades?
+                                </label>
+                            </div>
+                            <small class="text-muted d-block mt-1">Actívalo para productos como Pizzas donde el cliente escoge 1 o más sabores.</small>
+
+                            <!-- Panel dinámico de sabores -->
+                            <div id="panel_sabores" class="mt-3 pt-3 border-top" style="display: none;">
+                                <label class="form-label fw-semibold small text-primary mb-1">
+                                    <i class="fa-solid fa-sliders me-1"></i>Regla de selección de sabores <span class="text-danger">*</span>
+                                </label>
+                                <div class="d-flex flex-wrap gap-3 p-2 mb-3 bg-white rounded-3 border">
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="radio" name="tipo_sabores" id="tipo_sabor_1" value="1">
+                                        <label class="form-check-label small fw-semibold" for="tipo_sabor_1">1 Sabor</label>
+                                    </div>
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="radio" name="tipo_sabores" id="tipo_sabor_2" value="2">
+                                        <label class="form-check-label small fw-semibold" for="tipo_sabor_2">2 Sabores (Mitad y Mitad)</label>
+                                    </div>
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="radio" name="tipo_sabores" id="tipo_sabor_multi" value="multi" checked>
+                                        <label class="form-check-label small fw-semibold" for="tipo_sabor_multi">Multisabor (Sin límite)</label>
+                                    </div>
+                                </div>
+
+                                <label class="form-label fw-semibold small text-primary mb-1">
+                                    <i class="fa-solid fa-tags me-1"></i>Lista de sabores disponibles <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group input-group-sm mb-2">
+                                    <input type="text" class="form-control rounded-start-3" id="input_nuevo_sabor" placeholder="Ej. Hawaiana, Pepperoni, Pollo champiñones..." onkeydown="if(event.key === 'Enter'){ event.preventDefault(); agregarSaborBadge(); }">
+                                    <button class="btn btn-pos-primary rounded-end-3" type="button" onclick="agregarSaborBadge()">
+                                        <i class="fa-solid fa-plus me-1"></i>Agregar
+                                    </button>
+                                </div>
+                                <small class="text-muted d-block mb-2" style="font-size: 0.75rem;">Presiona Enter o clic en Agregar. Puedes eliminar sabores con el botón ✕.</small>
+                                <div id="contenedor_badges_sabores" class="d-flex flex-wrap gap-2 p-2 bg-white rounded-3 border" style="min-height: 48px; max-height: 140px; overflow-y: auto;">
+                                    <span class="text-muted small fst-italic py-1" id="empty_msg_sabores">No has agregado ningún sabor aún.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Checkbox / Switch para Control de Inventario y Stock (SCREENSHOT 2) -->
+                        <div class="mb-3 p-3 bg-light rounded-3 border">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="prod_es_inventariable" onchange="toggleInventarioForm()">
+                                <label class="form-check-label fw-bold text-dark" for="prod_es_inventariable" style="cursor: pointer;">
+                                    <i class="fa-solid fa-boxes-stacked text-primary me-1"></i> ¿Es producto inventariable (control de stock)?
+                                </label>
+                            </div>
+                            <small class="text-muted d-block mt-1">Actívalo para ítems como gaseosas, cervezas o empaques comprados a proveedores cuyo stock se descuente en cada venta.</small>
+
+                            <!-- Panel dinámico de inventario -->
+                            <div id="panel_inventario" class="mt-3 pt-3 border-top" style="display: none;">
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-primary mb-1">Costo Unitario Compra ($)</label>
+                                        <input type="number" step="50" min="0" class="form-control form-control-sm rounded-3" id="prod_costo_unitario" placeholder="0" value="0">
+                                        <small class="text-muted d-block" style="font-size: 0.7rem;">Costo de adquisición al proveedor</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-primary mb-1">Stock Inicial</label>
+                                        <input type="number" min="0" class="form-control form-control-sm rounded-3" id="prod_stock_actual" placeholder="0" value="0">
+                                        <small class="text-muted d-block" style="font-size: 0.7rem;">Existencias físicas actuales</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-primary mb-1">Stock Mínimo Alerta</label>
+                                        <input type="number" min="0" class="form-control form-control-sm rounded-3" id="prod_stock_minimo" placeholder="5" value="5">
+                                        <small class="text-muted d-block" style="font-size: 0.7rem;">Avisar cuando queden pocas</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Imagen del Producto (Supabase Storage + Drag & Drop / Preview) -->
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold small text-secondary d-flex justify-content-between align-items-center">
+                                <span><i class="fa-solid fa-image text-primary me-1"></i> Imagen del Producto (Opcional)</span>
+                                <span class="badge bg-light text-secondary border small" id="lblStorageBadge">
+                                    <i class="fa-solid fa-cloud text-primary me-1"></i> Supabase Storage
+                                </span>
+                            </label>
+
+                            <!-- Zona de Arrastrar y Soltar / Subir Archivo -->
+                            <div class="rounded-3 p-3 text-center bg-light-subtle upload-dropzone mb-2" id="dropzoneImagen" onclick="abrirSelectorArchivo()" style="cursor: pointer; border: 2px dashed #cbd5e1; transition: all 0.2s ease;">
+                                <input type="file" id="prod_file_input" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" onchange="manejarSeleccionArchivo(this)">
+                                <div id="dropzonePrompt">
+                                    <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary opacity-75 mb-1 d-block"></i>
+                                    <span class="fw-semibold text-dark small d-block">Haz clic o arrastra una imagen aquí</span>
+                                    <small class="text-muted d-block mb-2" style="font-size: 0.72rem;">JPG, PNG, WEBP. Se optimizará automáticamente a WebP.</small>
+                                    <button type="button" class="btn btn-sm btn-outline-primary px-3 py-1 fw-semibold rounded-3 shadow-sm" onclick="event.stopPropagation(); abrirSelectorArchivo();">
+                                        <i class="fa-solid fa-folder-open me-1"></i> Explorar Archivo
+                                    </button>
+                                </div>
+                                <div id="dropzoneLoading" style="display: none;">
+                                    <span class="spinner-border spinner-border-sm text-primary mb-1"></span>
+                                    <small class="text-secondary d-block">Optimizando imagen...</small>
+                                </div>
+                            </div>
+
+                            <!-- Previsualización de la Imagen Seleccionada / Guardada -->
+                            <div id="prod_imagen_preview_card" class="p-2 border rounded-3 bg-white mb-2" style="display: none;">
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center gap-2 overflow-hidden">
+                                        <img src="" id="imgPreviewTag" alt="Vista previa" class="rounded-2 border" style="width: 50px; height: 50px; object-fit: cover;">
+                                        <div class="small text-truncate">
+                                            <span class="fw-bold d-block text-truncate" id="lblPreviewNombre">imagen.webp</span>
+                                            <span class="badge bg-success-subtle text-success border" id="lblPreviewPeso" style="font-size: 0.68rem;">Optimizado</span>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-danger px-2 py-1 rounded-2" onclick="removerImagenSeleccionada()" title="Eliminar imagen">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Opción Alternativa: Pegar enlace URL -->
+                            <div class="mt-1">
+                                <a class="small text-decoration-none text-secondary d-inline-flex align-items-center gap-1" data-bs-toggle="collapse" href="#collapseUrlDirecta" role="button" aria-expanded="false">
+                                    <i class="fa-solid fa-link"></i> ¿Prefieres pegar un enlace URL directo?
+                                </a>
+                                <div class="collapse mt-2" id="collapseUrlDirecta">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text bg-white"><i class="fa-solid fa-globe text-secondary"></i></span>
+                                        <input type="url" class="form-control" id="prod_imagen_url" placeholder="https://ejemplo.com/foto.jpg" oninput="manejarInputUrlManual(this.value)">
+                                    </div>
+                                    <small class="text-muted" style="font-size: 0.72rem;">Usa esto si la imagen ya está alojada en otro servidor web.</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer bg-light p-3 border-top d-flex justify-content-between">
+                        <button type="button" class="btn btn-outline-secondary px-3" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn text-white px-4 fw-semibold shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" id="btnGuardarProdSubmit">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Producto
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: GESTIONAR Y EDITAR PRODUCTOS (CRUD COMPLETO) -->
+    <div class="modal fade" id="modalGestionarProductos" tabindex="-1" aria-labelledby="modalGestionarProductosLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+                <div class="modal-header bg-light p-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="stat-icon-circle bg-blue-subtle text-primary" style="width: 38px; height: 38px; border-radius: 8px;">
+                            <i class="fa-solid fa-boxes-stacked fs-5"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0 text-dark" id="modalGestionarProductosLabel">Gestión y Edición de Productos</h5>
+                            <small class="text-secondary">Administra precios, estados y elimina productos de forma segura.</small>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm text-white px-3 fw-semibold shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="abrirModalCrearDesdeGestion()">
+                            <i class="fa-solid fa-plus me-1"></i> + Nuevo Producto
+                        </button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                </div>
+                <div class="modal-body p-3 p-md-4">
+                    <div class="row g-2 mb-3 align-items-center">
+                        <div class="col-md-6">
+                            <div class="position-relative">
+                                <span class="position-absolute top-50 start-0 translate-middle-y ms-3 text-secondary">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                </span>
+                                <input type="text" class="form-control form-control-sm rounded-pill ps-5 py-2 shadow-sm" id="filtroGestionInput" placeholder="Buscar producto en la lista..." oninput="filtrarGestionTabla()">
+                            </div>
+                        </div>
+                        <div class="col-md-6 text-md-end text-secondary small">
+                            Total de productos activos: <span class="fw-bold text-dark" id="totalGestionCount">0</span>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive border rounded-4">
+                        <table class="table table-hover align-middle mb-0" id="tablaGestionProductos">
+                            <thead class="table-light small">
+                                <tr>
+                                    <th style="width: 50px;">Img</th>
+                                    <th>Nombre</th>
+                                    <th>Categoría</th>
+                                    <th>Precio</th>
+                                    <th>Inventario</th>
+                                    <th>Variantes</th>
+                                    <th>Estado</th>
+                                    <th class="text-end" style="width: 140px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaGestionBody">
+                                <tr>
+                                    <td colspan="8" class="text-center py-4 text-muted">Cargando productos...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3 border-top">
+                    <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: SELECCIÓN DE SABORES INTERACTIVO -->
     <div class="modal fade" id="modalSeleccionSabores" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header border-bottom p-3">
                     <div>
-                        <h5 class="modal-title fw-bold" id="modalSaboresTitulo">Elegir Sabores</h5>
+                        <h5 class="modal-title fw-bold text-dark" id="modalSaboresTitulo">Elegir Sabores</h5>
                         <span class="badge bg-warning-subtle text-warning-emphasis border" id="modalSaboresReglaBadge">1 Sabor</span>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -151,11 +454,11 @@
                         <!-- Tarjetas de sabor dinámicas -->
                     </div>
                 </div>
-                <div class="modal-footer d-flex justify-content-between align-items-center">
+                <div class="modal-footer border-top d-flex justify-content-between align-items-center p-3">
                     <span class="small fw-bold text-muted" id="modalSaboresContador">0 seleccionado(s)</span>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="button" class="btn btn-pos-primary" onclick="confirmarSaboresModal()">
+                        <button type="button" class="btn text-white px-3 fw-semibold shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="confirmarSaboresModal()">
                             <i class="fa-solid fa-check me-1"></i> Agregar a Comanda
                         </button>
                     </div>
@@ -172,6 +475,7 @@
     <script src="js/supabaseClient.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/db.js"></script>
+    <script src="js/imageOptimizer.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/pedidos.js"></script>
 </body>

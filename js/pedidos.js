@@ -1,15 +1,18 @@
 /**
  * COMANDAS Y PEDIDOS CONTROLLER (pedidos.js)
- * Catálogo, regla estricta de 1/2/multisabor, inventario y tipos de pedido
+ * Catálogo moderno de 4 columnas, regla de sabores interactiva, comanda reactiva y CRUD de productos
  */
 
 let catalogoProductos = [];
 let categoriasData = [];
 let mesasDisponibles = [];
+let categoriaActivaId = 0; // 0 = Todos
+let busquedaTexto = '';
+
 let comanda = {
     tipoPedido: 'mesa',
     mesaId: null,
-    clienteNombre: 'General',
+    clienteNombre: '',
     telefonoCliente: '',
     direccionEntrega: '',
     notas: '',
@@ -22,29 +25,57 @@ let saboresSeleccionadosTemp = [];
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.protegerVista(['admin', 'mesero', 'cajero'])) return;
 
+    // Configurar Sidebar y Topbar
     UI.renderSidebar('pedidos');
-    document.getElementById('paginaTituloDisplay').textContent = 'Comandas / Punto de Venta';
+    const tituloDisplay = document.getElementById('paginaTituloDisplay');
+    if (tituloDisplay) tituloDisplay.textContent = 'Pedidos';
 
-    // Leer params de URL (si viene desde mesas.html)
+    // Inyectar botones de acción en el topbar (Solo Admin)
+    const topbarActions = document.getElementById('topbarActionsSlot');
+    if (topbarActions) {
+        if (Auth.esAdmin()) {
+            topbarActions.innerHTML = `
+                <button type="button" class="btn btn-sm text-white px-3 py-1 fw-semibold d-flex align-items-center gap-1 shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="abrirModalRegistrarProducto()">
+                    <i class="fa-solid fa-plus"></i> Registrar Producto
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary px-3 py-1 fw-semibold d-flex align-items-center gap-1 shadow-sm bg-white" onclick="abrirModalGestionProductos()" style="border-radius: 8px;">
+                    <i class="fa-solid fa-pen-to-square"></i> Editar Productos
+                </button>
+            `;
+        } else {
+            topbarActions.innerHTML = '';
+        }
+    }
+
+    // Leer parámetros de URL (si viene desde mesas.html)
     const urlParams = new URLSearchParams(window.location.search);
     const mesaIdParam = urlParams.get('mesa_id');
     if (mesaIdParam) {
         comanda.mesaId = parseInt(mesaIdParam);
     }
 
+    // Cargar datos
     await cargarDatosIniciales();
     cambiarTipoPedido(comanda.tipoPedido);
+    initImageDropzone();
 });
 
+// -----------------------------------------------------------------
+// CARGA DE DATOS INICIALES
+// -----------------------------------------------------------------
 async function cargarDatosIniciales() {
-    categoriasData = await DB.obtenerCategorias();
-    catalogoProductos = await DB.obtenerProductos();
-    mesasDisponibles = await DB.obtenerMesas();
+    try {
+        categoriasData = await DB.obtenerCategorias();
+        catalogoProductos = await DB.obtenerProductos();
+        mesasDisponibles = await DB.obtenerMesas();
 
-    renderCategorias(categoriasData);
-    renderProductos(catalogoProductos);
-    poblarSelectMesas();
-    renderComanda();
+        renderCategorias(categoriasData);
+        aplicarFiltrosYRenderizar();
+        poblarSelectMesas();
+        renderComanda();
+    } catch (e) {
+        console.error('Error al cargar datos iniciales:', e);
+    }
 }
 
 function poblarSelectMesas() {
@@ -54,7 +85,7 @@ function poblarSelectMesas() {
     let html = '<option value="">-- Seleccionar Mesa --</option>';
     mesasDisponibles.forEach(m => {
         const isSel = (comanda.mesaId === m.id) ? 'selected' : '';
-        html += `<option value="${m.id}" ${isSel}>${escapeHtml(m.numero)} (${m.estado})</option>`;
+        html += `<option value="${m.id}" ${isSel}>Mesa ${escapeHtml(m.numero)} (${m.estado})</option>`;
     });
     select.innerHTML = html;
 
@@ -75,22 +106,29 @@ function cambiarTipoPedido(tipo) {
     btnDom?.classList.toggle('active', tipo === 'domicilio');
 
     const secMesa = document.getElementById('secCamposMesa');
-    const secLlevar = document.getElementById('secCamposLlevar');
-    const secDom = document.getElementById('secCamposDomicilio');
+    const secLlevar = document.getElementById('secCamposExtraLlevar');
+    const secDom = document.getElementById('secCamposExtraDom');
 
     if (secMesa) secMesa.style.display = (tipo === 'mesa') ? 'block' : 'none';
-    if (secLlevar) secLlevar.style.display = (tipo === 'llevar' || tipo === 'domicilio') ? 'block' : 'none';
+    if (secLlevar) secLlevar.style.display = (tipo === 'llevar') ? 'block' : 'none';
     if (secDom) secDom.style.display = (tipo === 'domicilio') ? 'block' : 'none';
 }
 
+// -----------------------------------------------------------------
+// FILTROS Y CATEGORÍAS (PILLS)
+// -----------------------------------------------------------------
 function renderCategorias(cats) {
     const cont = document.getElementById('categoriasContainer');
     if (!cont) return;
 
-    let html = '<button type="button" class="btn btn-sm btn-outline-secondary active" onclick="filtrarCategoria(0)">Todos</button>';
+    let html = `
+        <button type="button" class="category-pill active" id="btnCatPill_0" onclick="seleccionarCategoriaPill(0)">
+            Todos
+        </button>
+    `;
     cats.forEach(c => {
         html += `
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="filtrarCategoria(${c.id})">
+            <button type="button" class="category-pill" id="btnCatPill_${c.id}" onclick="seleccionarCategoriaPill(${c.id})">
                 <i class="fa-solid ${c.icono || 'fa-utensils'} me-1"></i>${escapeHtml(c.nombre)}
             </button>
         `;
@@ -98,38 +136,79 @@ function renderCategorias(cats) {
     cont.innerHTML = html;
 }
 
-function filtrarCategoria(catId) {
-    const btns = document.querySelectorAll('#categoriasContainer button');
-    btns.forEach(b => b.classList.remove('active'));
-    event.target.classList.add('active');
+function seleccionarCategoriaPill(catId) {
+    categoriaActivaId = catId;
+    document.querySelectorAll('#categoriasContainer .category-pill').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    const currentBtn = document.getElementById(`btnCatPill_${catId}`);
+    if (currentBtn) currentBtn.classList.add('active');
 
-    if (catId === 0) {
-        renderProductos(catalogoProductos);
-    } else {
-        const fil = catalogoProductos.filter(p => p.categoria_id === catId);
-        renderProductos(fil);
-    }
+    aplicarFiltrosYRenderizar();
 }
 
 function buscarProductos() {
-    const q = document.getElementById('inputBuscarProd').value.toLowerCase().trim();
-    if (!q) {
-        renderProductos(catalogoProductos);
-        return;
+    const input = document.getElementById('inputBuscarProd');
+    const btnClear = document.getElementById('btnClearSearch');
+    busquedaTexto = (input?.value || '').toLowerCase().trim();
+
+    if (btnClear) {
+        btnClear.style.display = busquedaTexto.length > 0 ? 'block' : 'none';
     }
-    const fil = catalogoProductos.filter(p => 
-        p.nombre.toLowerCase().includes(q) || 
-        (p.descripcion && p.descripcion.toLowerCase().includes(q))
-    );
-    renderProductos(fil);
+
+    aplicarFiltrosYRenderizar();
 }
 
+function limpiarBusqueda() {
+    const input = document.getElementById('inputBuscarProd');
+    const btnClear = document.getElementById('btnClearSearch');
+    if (input) input.value = '';
+    if (btnClear) btnClear.style.display = 'none';
+    busquedaTexto = '';
+    aplicarFiltrosYRenderizar();
+}
+
+function aplicarFiltrosYRenderizar() {
+    let prods = [...catalogoProductos];
+
+    // Filtro por categoría
+    if (categoriaActivaId !== 0) {
+        prods = prods.filter(p => p.categoria_id === categoriaActivaId);
+    }
+
+    // Filtro por búsqueda
+    if (busquedaTexto) {
+        prods = prods.filter(p =>
+            p.nombre.toLowerCase().includes(busquedaTexto) ||
+            (p.descripcion && p.descripcion.toLowerCase().includes(busquedaTexto)) ||
+            (p.categoria_nombre && p.categoria_nombre.toLowerCase().includes(busquedaTexto))
+        );
+    }
+
+    renderProductos(prods);
+}
+
+// -----------------------------------------------------------------
+// RENDERIZADO DEL CATÁLOGO DE PRODUCTOS (GRILLA 4 COLUMNAS)
+// -----------------------------------------------------------------
 function renderProductos(productos) {
     const grid = document.getElementById('gridProductos');
+    const badgeDisp = document.getElementById('badgeTotalDisponibles');
     if (!grid) return;
 
+    // Actualizar badge de productos disponibles
+    const totalDisponibles = productos.filter(p => p.estado !== 'agotado' && (!p.es_inventariable || p.stock_actual > 0)).length;
+    if (badgeDisp) {
+        badgeDisp.innerHTML = `<i class="fa-solid fa-box-open me-1 text-primary"></i> ${totalDisponibles} productos disponibles`;
+    }
+
     if (productos.length === 0) {
-        grid.innerHTML = '<div class="col-12 text-center py-5 text-muted">No se encontraron productos disponibles</div>';
+        grid.innerHTML = `
+            <div class="col-12 text-center py-5 text-muted">
+                <i class="fa-solid fa-magnifying-glass fs-2 mb-2 d-block opacity-25"></i>
+                <p class="mb-0 fw-semibold">No se encontraron productos en esta categoría o búsqueda.</p>
+            </div>
+        `;
         return;
     }
 
@@ -142,48 +221,53 @@ function renderProductos(productos) {
         const isAgotado = (p.estado === 'agotado' || sinStock);
         const tieneSabores = (p.tiene_sabores && Array.isArray(p.sabores) && p.sabores.length > 0);
 
-        let sabBadge = '';
+        // Tags de sabores y stock
+        let extraTag = '';
         if (tieneSabores) {
             const regTxt = (p.tipo_sabores === '1') ? '1 sabor' : ((p.tipo_sabores === '2') ? '2 sabores' : 'Multisabor');
-            sabBadge = `<span class="badge bg-warning-subtle text-warning-emphasis border" style="font-size: 0.65rem;"><i class="fa-solid fa-pizza-slice me-1"></i>${regTxt}</span>`;
-        }
-
-        let stockBadge = '';
-        if (esInv) {
+            extraTag = `<span class="badge bg-warning-subtle text-warning-emphasis border" style="font-size: 0.65rem;"><i class="fa-solid fa-pizza-slice me-1"></i>${regTxt}</span>`;
+        } else if (esInv) {
             if (sinStock) {
-                stockBadge = `<span class="badge bg-danger-subtle text-danger border" style="font-size: 0.65rem;">Agotado (0)</span>`;
+                extraTag = `<span class="badge bg-danger-subtle text-danger border" style="font-size: 0.65rem;">Sin Stock</span>`;
             } else if (stockActual <= stockMinimo) {
-                stockBadge = `<span class="badge bg-warning-subtle text-warning-emphasis border" style="font-size: 0.65rem;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Stock: ${stockActual}</span>`;
+                extraTag = `<span class="badge bg-warning-subtle text-warning-emphasis border" style="font-size: 0.65rem;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Stock: ${stockActual}</span>`;
             } else {
-                stockBadge = `<span class="badge bg-info-subtle text-info-emphasis border" style="font-size: 0.65rem;"><i class="fa-solid fa-boxes-stacked me-1"></i>Stock: ${stockActual}</span>`;
+                extraTag = `<span class="badge bg-light text-secondary border" style="font-size: 0.65rem;"><i class="fa-solid fa-boxes-stacked me-1"></i>Stock: ${stockActual}</span>`;
             }
         }
 
         const clickAction = isAgotado 
-            ? `posToast('Producto agotado', 'error')` 
+            ? `posToast('Este producto se encuentra agotado', 'warning')` 
             : (tieneSabores ? `abrirModalSabores(${p.id})` : `agregarItemAComanda(${p.id})`);
 
         html += `
-            <div class="col-6 col-sm-4 col-md-3 col-xl-3">
-                <div class="card h-100 prod-card ${isAgotado ? 'agotado' : ''}" onclick="${clickAction}">
-                    <div class="card-body p-2 d-flex flex-column">
-                        <div class="prod-img-box">
-                            ${p.imagen ? `<img src="${p.imagen}" alt="${escapeHtml(p.nombre)}">` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
-                            <span class="position-absolute top-0 end-0 m-1 badge ${isAgotado ? 'bg-danger text-white' : 'bg-success text-white'}" style="font-size: 0.62rem;">
-                                ${isAgotado ? 'Agotado' : 'Disponible'}
-                            </span>
-                        </div>
+            <div class="col-12 col-sm-6 col-md-4 col-xl-3">
+                <div class="prod-catalog-card ${isAgotado ? 'agotado' : ''}" onclick="${clickAction}">
+                    <div class="prod-img-box-modern">
+                        ${p.imagen ? `<img src="${p.imagen}" alt="${escapeHtml(p.nombre)}" loading="lazy">` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
+                        <span class="position-absolute top-0 end-0 m-2 ${isAgotado ? 'badge-prod-agotado' : 'badge-prod-disp'} shadow-sm">
+                            ${isAgotado ? 'Agotado' : 'Disponible'}
+                        </span>
+                    </div>
+
+                    <div class="p-3 d-flex flex-column flex-grow-1">
                         <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
-                            <span class="badge bg-light text-secondary border small text-truncate" style="font-size: 0.65rem;">
-                                ${escapeHtml(p.categoria_nombre)}
+                            <span class="badge bg-light text-secondary border small text-truncate" style="font-size: 0.68rem;">
+                                ${escapeHtml(p.categoria_nombre || 'General')}
                             </span>
-                            <div class="d-flex gap-1">${sabBadge} ${stockBadge}</div>
+                            ${extraTag}
                         </div>
-                        <h6 class="fw-bold mb-1 text-truncate" title="${escapeHtml(p.nombre)}">${escapeHtml(p.nombre)}</h6>
-                        <div class="mt-auto d-flex align-items-center justify-content-between pt-1">
-                            <strong class="text-pos-primary">${MONEDA} ${numberFormat(p.precio)}</strong>
-                            <button type="button" class="btn btn-sm btn-light border p-1" style="width: 28px; height: 28px;">
-                                <i class="fa-solid fa-plus text-secondary"></i>
+
+                        <h6 class="fw-bold mb-2 text-dark text-truncate" title="${escapeHtml(p.nombre)}" style="font-size: 0.95rem;">
+                            ${escapeHtml(p.nombre)}
+                        </h6>
+
+                        <div class="mt-auto d-flex align-items-center justify-content-between pt-2 border-top">
+                            <strong class="fs-6 text-dark fw-bold">
+                                ${MONEDA} ${numberFormat(p.precio)}
+                            </strong>
+                            <button type="button" class="btn-add-product-circle" title="Agregar a la comanda" onclick="event.stopPropagation(); ${clickAction};">
+                                <i class="fa-solid fa-layer-group"></i>
                             </button>
                         </div>
                     </div>
@@ -207,7 +291,7 @@ function abrirModalSabores(prodId) {
 
     const tipoRegla = prod.tipo_sabores || 'multi';
     let maxPermitido = 999;
-    let labelRegla = 'Multisabor (Elige todos los que desees)';
+    let labelRegla = 'Multisabor (Elige los que desees)';
 
     if (tipoRegla === '1') {
         maxPermitido = 1;
@@ -218,8 +302,9 @@ function abrirModalSabores(prodId) {
     }
 
     document.getElementById('modalSaboresTitulo').textContent = prod.nombre;
-    document.getElementById('modalSaboresReglaBadge').textContent = labelRegla;
-    document.getElementById('modalSaboresReglaBadge').setAttribute('data-max', maxPermitido);
+    const badgeRegla = document.getElementById('modalSaboresReglaBadge');
+    badgeRegla.textContent = labelRegla;
+    badgeRegla.setAttribute('data-max', maxPermitido);
 
     renderSaboresEnModal();
     actualizarContadorSaboresModal();
@@ -296,7 +381,7 @@ function agregarItemAComanda(prodId, saboresStr = '') {
     const prod = catalogoProductos.find(p => p.id === prodId);
     if (!prod) return;
 
-    // Buscar si ya existe el mismo ítem con exactamente los mismos sabores
+    // Verificar si ya existe con exactamente los mismos sabores
     const existente = comanda.items.find(i => i.productoId === prodId && (i.sabores || '') === (saboresStr || ''));
     if (existente) {
         existente.cantidad++;
@@ -337,7 +422,8 @@ function editarNotasItem(idx) {
         inputValue: actual,
         inputPlaceholder: 'Ej: Sin cebolla, término medio...',
         showCancelButton: true,
-        confirmButtonColor: 'var(--pos-primary)'
+        confirmButtonColor: '#10b981',
+        confirmButtonText: 'Guardar'
     }).then(res => {
         if (res.isConfirmed) {
             comanda.items[idx].notas = res.value || '';
@@ -346,37 +432,78 @@ function editarNotasItem(idx) {
     });
 }
 
-function renderComanda() {
-    const list = document.getElementById('comandaItemsList');
-    if (!list) return;
-
+function limpiarComanda() {
     if (comanda.items.length === 0) {
-        list.innerHTML = '<div class="text-center py-5 text-muted small"><i class="fa-solid fa-cart-shopping fs-3 mb-2 d-block opacity-25"></i>No hay productos en la comanda</div>';
-        actualizarTotalesComanda(0);
+        posToast('La comanda ya está vacía', 'info');
         return;
     }
 
-    let subtotal = 0;
+    Swal.fire({
+        title: '¿Limpiar comanda?',
+        text: 'Se eliminarán todos los productos agregados a este pedido.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        confirmButtonText: 'Sí, limpiar',
+        cancelButtonText: 'Cancelar'
+    }).then(res => {
+        if (res.isConfirmed) {
+            comanda.items = [];
+            const inputNotas = document.getElementById('inputNotasGenerales');
+            if (inputNotas) inputNotas.value = '';
+            renderComanda();
+            posToast('Comanda limpiada');
+        }
+    });
+}
+
+function renderComanda() {
+    const emptyBox = document.getElementById('comandaEmptyState');
+    const itemsContainer = document.getElementById('comandaItemsContainer');
+    const list = document.getElementById('comandaItemsList');
+    const cantBadge = document.getElementById('lblComandaCantItems');
+    const lblTotal = document.getElementById('lblComandaTotal');
+    const btnEnviar = document.getElementById('btnEnviarComanda');
+
+    if (!emptyBox || !itemsContainer || !list) return;
+
+    if (comanda.items.length === 0) {
+        emptyBox.style.display = 'flex';
+        itemsContainer.style.display = 'none';
+        list.innerHTML = '';
+        if (cantBadge) cantBadge.textContent = '0 productos';
+        if (lblTotal) lblTotal.textContent = `${MONEDA} 0`;
+        if (btnEnviar) btnEnviar.disabled = true;
+        return;
+    }
+
+    emptyBox.style.display = 'none';
+    itemsContainer.style.display = 'block';
+
+    let total = 0;
+    let cantTotal = 0;
     let html = '';
+
     comanda.items.forEach((it, idx) => {
         const itemTot = it.cantidad * it.precio;
-        subtotal += itemTot;
+        total += itemTot;
+        cantTotal += it.cantidad;
 
         html += `
-            <div class="p-2 border-bottom">
-                <div class="d-flex align-items-center justify-content-between mb-1">
-                    <strong class="small text-truncate" style="max-width: 170px;">${escapeHtml(it.nombre)}</strong>
-                    <span class="small fw-bold">${MONEDA} ${numberFormat(itemTot)}</span>
-                </div>
-                ${it.sabores ? `<small class="text-warning-emphasis d-block mb-1" style="font-size: 0.72rem;"><i class="fa-solid fa-pizza-slice me-1"></i>${escapeHtml(it.sabores)}</small>` : ''}
-                ${it.notas ? `<small class="text-muted fst-italic d-block mb-1" style="font-size: 0.72rem;"><i class="fa-solid fa-note-sticky me-1"></i>${escapeHtml(it.notas)}</small>` : ''}
+            <div class="p-3 border-bottom d-flex flex-column gap-1 bg-white">
                 <div class="d-flex align-items-center justify-content-between">
+                    <strong class="text-dark small text-truncate" style="max-width: 175px;">${escapeHtml(it.nombre)}</strong>
+                    <span class="small fw-bold text-dark">${MONEDA} ${numberFormat(itemTot)}</span>
+                </div>
+                ${it.sabores ? `<small class="text-warning-emphasis d-block" style="font-size: 0.72rem;"><i class="fa-solid fa-pizza-slice me-1"></i>${escapeHtml(it.sabores)}</small>` : ''}
+                ${it.notas ? `<small class="text-secondary fst-italic d-block" style="font-size: 0.72rem;"><i class="fa-solid fa-note-sticky me-1"></i>${escapeHtml(it.notas)}</small>` : ''}
+                <div class="d-flex align-items-center justify-content-between mt-1">
                     <div class="btn-group btn-group-sm">
-                        <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="cambiarCantidadItem(${idx}, -1)">-</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-2 fw-bold" onclick="cambiarCantidadItem(${idx}, -1)">-</button>
                         <span class="btn btn-light py-0 px-2 fw-bold disabled" style="color: inherit;">${it.cantidad}</span>
-                        <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="cambiarCantidadItem(${idx}, 1)">+</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-2 fw-bold" onclick="cambiarCantidadItem(${idx}, 1)">+</button>
                     </div>
-                    <div class="d-flex gap-1">
+                    <div class="d-flex gap-2">
                         <button type="button" class="btn btn-sm btn-link text-secondary p-0" onclick="editarNotasItem(${idx})" title="Notas">
                             <i class="fa-solid fa-pen-to-square"></i>
                         </button>
@@ -390,19 +517,9 @@ function renderComanda() {
     });
 
     list.innerHTML = html;
-    actualizarTotalesComanda(subtotal);
-}
-
-function actualizarTotalesComanda(subtotal) {
-    const propinaSugerida = subtotal * 0.10;
-    const total = subtotal;
-
-    document.getElementById('lblComandaSubtotal').textContent = `${MONEDA} ${numberFormat(subtotal)}`;
-    document.getElementById('lblComandaPropina').textContent = `${MONEDA} ${numberFormat(propinaSugerida)}`;
-    document.getElementById('lblComandaTotal').textContent = `${MONEDA} ${numberFormat(total)}`;
-
-    const btn = document.getElementById('btnEnviarComanda');
-    if (btn) btn.disabled = (comanda.items.length === 0);
+    if (cantBadge) cantBadge.textContent = `${cantTotal} producto(s)`;
+    if (lblTotal) lblTotal.textContent = `${MONEDA} ${numberFormat(total)}`;
+    if (btnEnviar) btnEnviar.disabled = false;
 }
 
 async function enviarComandaACocina() {
@@ -411,38 +528,33 @@ async function enviarComandaACocina() {
         return;
     }
 
+    const refInput = document.getElementById('inputClienteRef');
+    const refVal = refInput?.value.trim() || '';
+
     if (comanda.tipoPedido === 'mesa') {
         const mesaSelect = document.getElementById('comandaMesaSelect');
         if (!mesaSelect.value) {
-            posAlert('Debes seleccionar una mesa para pedidos en salón');
+            posAlert('Debes seleccionar una mesa asignada para el pedido en restaurante');
             return;
         }
         comanda.mesaId = parseInt(mesaSelect.value);
+        comanda.clienteNombre = refVal || `Mesa ${comanda.mesaId}`;
     } else if (comanda.tipoPedido === 'llevar') {
-        const nom = document.getElementById('inputClienteLlevar').value.trim();
-        if (!nom) {
-            posAlert('Ingresa el nombre del cliente para el pedido para llevar');
-            return;
-        }
-        comanda.clienteNombre = nom;
-        comanda.telefonoCliente = document.getElementById('inputTelLlevar').value.trim();
+        comanda.clienteNombre = refVal || 'Cliente Para Llevar';
+        comanda.telefonoCliente = document.getElementById('inputTelLlevar')?.value.trim() || '';
     } else if (comanda.tipoPedido === 'domicilio') {
-        const nom = document.getElementById('inputClienteLlevar').value.trim();
-        const dir = document.getElementById('inputDirDomicilio').value.trim();
-        if (!nom) {
-            posAlert('Ingresa el nombre del cliente');
-            return;
-        }
+        const dir = document.getElementById('inputDirDomicilio')?.value.trim();
+        const tel = document.getElementById('inputTelDom')?.value.trim();
         if (!dir) {
             posAlert('La dirección de entrega es obligatoria para domicilios');
             return;
         }
-        comanda.clienteNombre = nom;
-        comanda.telefonoCliente = document.getElementById('inputTelLlevar').value.trim();
+        comanda.clienteNombre = refVal || 'Cliente Domicilio';
+        comanda.telefonoCliente = tel || '';
         comanda.direccionEntrega = dir;
     }
 
-    comanda.notas = document.getElementById('inputNotasGenerales').value.trim();
+    comanda.notas = document.getElementById('inputNotasGenerales')?.value.trim() || '';
 
     let total = 0;
     comanda.items.forEach(i => { total += (i.cantidad * i.precio); });
@@ -471,15 +583,15 @@ async function enviarComandaACocina() {
 
     const res = await DB.crearPedido(payload);
     btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-fire-burner me-2"></i> Confirmar Pedido / Enviar a Cocina';
+    btn.innerHTML = '<i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina';
 
     if (res.success) {
         Swal.fire({
-            title: '¡Comanda Enviada!',
-            html: `El pedido <b>#${res.pedido_id}</b> fue enviado a cocina con éxito.<br><b>Total:</b> ${MONEDA} ${numberFormat(total)}`,
+            title: '¡Comanda Confirmada!',
+            html: `El pedido <b>#${res.pedido_id}</b> fue enviado a cocina exitosamente.<br><b>Total:</b> ${MONEDA} ${numberFormat(total)}`,
             icon: 'success',
             showCancelButton: true,
-            confirmButtonColor: 'var(--pos-primary)',
+            confirmButtonColor: '#10b981',
             confirmButtonText: 'Ir a Mesas',
             cancelButtonText: 'Continuar Comandando'
         }).then(r => {
@@ -490,9 +602,574 @@ async function enviarComandaACocina() {
 
         // Limpiar comanda
         comanda.items = [];
-        document.getElementById('inputNotasGenerales').value = '';
+        if (refInput) refInput.value = '';
+        const inputNotas = document.getElementById('inputNotasGenerales');
+        if (inputNotas) inputNotas.value = '';
         renderComanda();
+
+        // Refrescar inventario en pantalla
+        catalogoProductos = await DB.obtenerProductos();
+        aplicarFiltrosYRenderizar();
     } else {
         posAlert(res.error || 'Error al enviar la comanda');
     }
+}
+
+// -----------------------------------------------------------------
+// PRODUCT CRUD CONTROLLER (REGISTRAR, EDITAR, GESTIONAR)
+// -----------------------------------------------------------------
+let listaSaboresModal = [];
+let imagenBlobSeleccionada = null;
+let imagenNombreOriginal = '';
+let imagenUrlActual = '';
+
+function poblarSelectCategoriasForm(selectElementId, categoriaSeleccionadaId = null) {
+    const sel = document.getElementById(selectElementId);
+    if (!sel) return;
+
+    let html = '<option value="">-- Seleccionar Categoría --</option>';
+    categoriasData.forEach(c => {
+        const isSel = (categoriaSeleccionadaId === c.id) ? 'selected' : '';
+        html += `<option value="${c.id}" ${isSel}>${escapeHtml(c.nombre)}</option>`;
+    });
+    sel.innerHTML = html;
+}
+
+function abrirSelectorArchivo() {
+    const input = document.getElementById('prod_file_input');
+    if (input) {
+        input.click();
+    }
+}
+
+function initImageDropzone() {
+    const dropzone = document.getElementById('dropzoneImagen');
+    if (!dropzone) return;
+
+    dropzone.addEventListener('click', (e) => {
+        if (e.target.id !== 'prod_file_input') {
+            abrirSelectorArchivo();
+        }
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropzone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropzone.style.borderColor = '#10b981';
+            dropzone.style.backgroundColor = 'rgba(16, 185, 129, 0.06)';
+        }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropzone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropzone.style.borderColor = '#cbd5e1';
+            dropzone.style.backgroundColor = '';
+        }, false);
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files && files.length > 0) {
+            procesarArchivoImagen(files[0]);
+        }
+    }, false);
+
+    // Permite pegar imagen directamente desde el portapapeles si el modal está abierto
+    window.addEventListener('paste', (e) => {
+        const modal = document.getElementById('modalCrearProducto');
+        if (!modal || !modal.classList.contains('show')) return;
+
+        const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items;
+        if (items) {
+            for (const item of items) {
+                if (item.type.indexOf('image') !== -1) {
+                    const file = item.getAsFile();
+                    if (file) procesarArchivoImagen(file);
+                    break;
+                }
+            }
+        }
+    });
+}
+
+function manejarSeleccionArchivo(input) {
+    if (input && input.files && input.files[0]) {
+        procesarArchivoImagen(input.files[0]);
+        input.value = '';
+    }
+}
+
+async function procesarArchivoImagen(file) {
+    if (!file || !file.type.startsWith('image/')) {
+        posToast('Selecciona un archivo de imagen válido (JPG, PNG, WEBP).', 'warning');
+        return;
+    }
+
+    const dropPrompt = document.getElementById('dropzonePrompt');
+    const dropLoading = document.getElementById('dropzoneLoading');
+    if (dropPrompt) dropPrompt.style.display = 'none';
+    if (dropLoading) dropLoading.style.display = 'block';
+
+    try {
+        const optimizada = await ImageOptimizer.optimizar(file, 800, 0.82);
+        imagenBlobSeleccionada = optimizada.blob;
+        imagenNombreOriginal = file.name;
+        imagenUrlActual = '';
+
+        const imgTag = document.getElementById('imgPreviewTag');
+        const lblNom = document.getElementById('lblPreviewNombre');
+        const lblPeso = document.getElementById('lblPreviewPeso');
+        const cardPrev = document.getElementById('prod_imagen_preview_card');
+        const dropzone = document.getElementById('dropzoneImagen');
+        const inputUrl = document.getElementById('prod_imagen_url');
+
+        if (imgTag) imgTag.src = optimizada.dataUrl;
+        if (lblNom) lblNom.textContent = file.name;
+        if (lblPeso) {
+            lblPeso.textContent = `Optimizado: ${optimizada.optimizedSizeText} (antes ${optimizada.originalSizeText})`;
+            lblPeso.className = 'badge bg-success-subtle text-success border';
+        }
+        if (cardPrev) cardPrev.style.display = 'block';
+        if (dropzone) dropzone.style.display = 'none';
+        if (inputUrl) inputUrl.value = '';
+
+        posToast(`Imagen lista para subir (${optimizada.optimizedSizeText})`);
+    } catch (err) {
+        console.error('Error procesando imagen:', err);
+        posAlert('No se pudo procesar la imagen seleccionada.');
+    } finally {
+        if (dropPrompt) dropPrompt.style.display = 'block';
+        if (dropLoading) dropLoading.style.display = 'none';
+    }
+}
+
+function removerImagenSeleccionada() {
+    imagenBlobSeleccionada = null;
+    imagenUrlActual = '';
+    imagenNombreOriginal = '';
+
+    const fileInput = document.getElementById('prod_file_input');
+    if (fileInput) fileInput.value = '';
+    const urlInput = document.getElementById('prod_imagen_url');
+    if (urlInput) urlInput.value = '';
+
+    const cardPrev = document.getElementById('prod_imagen_preview_card');
+    if (cardPrev) cardPrev.style.display = 'none';
+    const dropzone = document.getElementById('dropzoneImagen');
+    if (dropzone) dropzone.style.display = 'block';
+}
+
+function manejarInputUrlManual(url) {
+    const u = (url || '').trim();
+    const cardPrev = document.getElementById('prod_imagen_preview_card');
+    const dropzone = document.getElementById('dropzoneImagen');
+    const imgTag = document.getElementById('imgPreviewTag');
+    const lblNom = document.getElementById('lblPreviewNombre');
+    const lblPeso = document.getElementById('lblPreviewPeso');
+
+    if (u) {
+        imagenBlobSeleccionada = null;
+        imagenUrlActual = u;
+        if (imgTag) imgTag.src = u;
+        if (lblNom) lblNom.textContent = 'Enlace externo';
+        if (lblPeso) {
+            lblPeso.textContent = 'URL web';
+            lblPeso.className = 'badge bg-info-subtle text-info border';
+        }
+        if (cardPrev) cardPrev.style.display = 'block';
+        if (dropzone) dropzone.style.display = 'none';
+    } else {
+        removerImagenSeleccionada();
+    }
+}
+
+function abrirModalRegistrarProducto(prodId = null, fromGestion = false) {
+    if (fromGestion) {
+        bootstrap.Modal.getInstance(document.getElementById('modalGestionarProductos'))?.hide();
+    }
+
+    const form = document.getElementById('formCrearProducto');
+    if (form) form.reset();
+    removerImagenSeleccionada();
+
+    const idInput = document.getElementById('prodFormId');
+    const titulo = document.getElementById('modalCrearProductoLabel');
+    const chkSab = document.getElementById('prod_tiene_sabores');
+    const chkInv = document.getElementById('prod_es_inventariable');
+    const inputSabor = document.getElementById('input_nuevo_sabor');
+    if (inputSabor) inputSabor.value = '';
+
+    if (prodId) {
+        // Modo Edición
+        const p = catalogoProductos.find(x => x.id === prodId);
+        if (!p) return;
+
+        if (idInput) idInput.value = p.id;
+        if (titulo) titulo.innerHTML = `<i class="fa-solid fa-pen-to-square text-primary me-2"></i>Editar Producto: ${escapeHtml(p.nombre)}`;
+
+        document.getElementById('prod_nombre').value = p.nombre || '';
+        poblarSelectCategoriasForm('prod_categoria_id', p.categoria_id);
+        document.getElementById('prod_precio').value = p.precio || 0;
+        document.getElementById('prod_estado').value = p.estado || 'disponible';
+        document.getElementById('prod_descripcion').value = p.descripcion || '';
+
+        // Cargar imagen existente
+        if (p.imagen) {
+            imagenUrlActual = p.imagen;
+            const imgTag = document.getElementById('imgPreviewTag');
+            const lblNom = document.getElementById('lblPreviewNombre');
+            const lblPeso = document.getElementById('lblPreviewPeso');
+            const cardPrev = document.getElementById('prod_imagen_preview_card');
+            const dropzone = document.getElementById('dropzoneImagen');
+            const inputUrl = document.getElementById('prod_imagen_url');
+
+            if (imgTag) imgTag.src = p.imagen;
+            if (lblNom) lblNom.textContent = p.nombre || 'Foto de producto';
+            if (lblPeso) {
+                lblPeso.textContent = p.imagen.includes('supabase') ? 'En Supabase Storage' : 'Enlace web';
+                lblPeso.className = 'badge bg-primary-subtle text-primary border';
+            }
+            if (cardPrev) cardPrev.style.display = 'block';
+            if (dropzone) dropzone.style.display = 'none';
+            if (inputUrl) inputUrl.value = p.imagen;
+        }
+
+        // Sabores
+        chkSab.checked = !!p.tiene_sabores;
+        listaSaboresModal = Array.isArray(p.sabores) ? [...p.sabores] : [];
+        const tipoRegla = p.tipo_sabores || 'multi';
+        if (tipoRegla === '1') document.getElementById('tipo_sabor_1').checked = true;
+        else if (tipoRegla === '2') document.getElementById('tipo_sabor_2').checked = true;
+        else document.getElementById('tipo_sabor_multi').checked = true;
+
+        // Inventario
+        chkInv.checked = !!p.es_inventariable;
+        document.getElementById('prod_costo_unitario').value = p.costo_unitario || 0;
+        document.getElementById('prod_stock_actual').value = p.stock_actual || 0;
+        document.getElementById('prod_stock_minimo').value = p.stock_minimo || 5;
+    } else {
+        // Modo Registro Nuevo
+        if (idInput) idInput.value = '';
+        if (titulo) titulo.innerHTML = `<i class="fa-solid fa-plus-circle text-primary me-2"></i>Registrar Nuevo Producto`;
+
+        poblarSelectCategoriasForm('prod_categoria_id');
+        document.getElementById('prod_estado').value = 'disponible';
+        document.getElementById('prod_costo_unitario').value = 0;
+        document.getElementById('prod_stock_actual').value = 0;
+        document.getElementById('prod_stock_minimo').value = 5;
+
+        chkSab.checked = false;
+        chkInv.checked = false;
+        listaSaboresModal = [];
+        document.getElementById('tipo_sabor_multi').checked = true;
+    }
+
+    toggleSaboresForm();
+    renderBadgesSabores();
+    toggleInventarioForm();
+
+    const modal = new bootstrap.Modal(document.getElementById('modalCrearProducto'));
+    modal.show();
+}
+
+function abrirModalCrearDesdeGestion() {
+    bootstrap.Modal.getInstance(document.getElementById('modalGestionarProductos'))?.hide();
+    abrirModalRegistrarProducto(null, true);
+}
+
+function toggleSaboresForm() {
+    const chk = document.getElementById('prod_tiene_sabores');
+    const panel = document.getElementById('panel_sabores');
+    if (panel) {
+        panel.style.display = chk?.checked ? 'block' : 'none';
+        if (chk?.checked) {
+            document.getElementById('input_nuevo_sabor')?.focus();
+        }
+    }
+}
+
+function agregarSaborBadge() {
+    const input = document.getElementById('input_nuevo_sabor');
+    if (!input) return;
+
+    const valor = input.value.trim();
+    if (!valor) return;
+
+    const existe = listaSaboresModal.some(s => s.toLowerCase() === valor.toLowerCase());
+    if (existe) {
+        posToast(`El sabor "${valor}" ya está en la lista.`, 'warning');
+        input.value = '';
+        return;
+    }
+
+    listaSaboresModal.push(valor);
+    input.value = '';
+    input.focus();
+    renderBadgesSabores();
+}
+
+function eliminarSaborBadge(idx) {
+    if (idx >= 0 && idx < listaSaboresModal.length) {
+        listaSaboresModal.splice(idx, 1);
+        renderBadgesSabores();
+    }
+}
+
+function renderBadgesSabores() {
+    const container = document.getElementById('contenedor_badges_sabores');
+    if (!container) return;
+
+    if (listaSaboresModal.length === 0) {
+        container.innerHTML = `<span class="text-muted small fst-italic py-1" id="empty_msg_sabores">No has agregado ningún sabor aún.</span>`;
+        return;
+    }
+
+    let html = '';
+    listaSaboresModal.forEach((sabor, idx) => {
+        html += `
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-2 py-2 px-3 fs-6 rounded-pill">
+                <span>${escapeHtml(sabor)}</span>
+                <button type="button" class="btn-close btn-close-dark btn-sm p-0 m-0" style="font-size: 0.65rem;" onclick="eliminarSaborBadge(${idx})" title="Eliminar sabor" aria-label="Eliminar sabor"></button>
+            </span>
+        `;
+    });
+    container.innerHTML = html;
+}
+
+function toggleInventarioForm() {
+    const chk = document.getElementById('prod_es_inventariable');
+    const panel = document.getElementById('panel_inventario');
+    if (panel) {
+        panel.style.display = chk?.checked ? 'block' : 'none';
+    }
+}
+
+async function guardarProductoSubmit(event) {
+    event.preventDefault();
+
+    const idVal = document.getElementById('prodFormId').value;
+    const nombre = document.getElementById('prod_nombre').value.trim();
+    const categoriaId = parseInt(document.getElementById('prod_categoria_id').value);
+    const precio = parseFloat(document.getElementById('prod_precio').value);
+    const estado = document.getElementById('prod_estado').value;
+    const descripcion = document.getElementById('prod_descripcion').value.trim();
+
+    const tieneSabores = document.getElementById('prod_tiene_sabores').checked;
+    const tipoSabores = document.querySelector('input[name="tipo_sabores"]:checked')?.value || 'multi';
+
+    const esInventariable = document.getElementById('prod_es_inventariable').checked;
+    const costo = parseFloat(document.getElementById('prod_costo_unitario').value || 0);
+    const stockActual = parseInt(document.getElementById('prod_stock_actual').value || 0);
+    const stockMinimo = parseInt(document.getElementById('prod_stock_minimo').value || 5);
+
+    if (!nombre || !categoriaId || isNaN(precio) || precio < 0) {
+        posAlert('Por favor completa los campos requeridos con asterisco (*)');
+        return;
+    }
+
+    if (tieneSabores && listaSaboresModal.length === 0) {
+        posAlert('Has activado Sabores / Variedades pero no has agregado ningún sabor a la lista. Agrega al menos un sabor o desactiva la opción.');
+        return;
+    }
+
+    const submitBtn = document.getElementById('btnGuardarProdSubmit');
+    submitBtn.disabled = true;
+
+    // Subida de imagen a Supabase Storage (si se seleccionó un archivo local)
+    let finalImageUrl = imagenUrlActual || document.getElementById('prod_imagen_url')?.value.trim() || '';
+
+    if (imagenBlobSeleccionada) {
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Subiendo a Supabase Storage...';
+        const uploadRes = await DB.subirImagenProducto(imagenBlobSeleccionada, imagenNombreOriginal || nombre);
+        
+        if (!uploadRes.success) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk me-1"></i> Guardar Producto';
+            
+            Swal.fire({
+                title: 'Error al subir imagen',
+                html: `${uploadRes.error}<br><br><small class="text-secondary">Si aún no has creado el bucket en Supabase, ejecuta el script <code>scripts/setup_storage.sql</code> en el SQL Editor de tu panel de Supabase.</small>`,
+                icon: 'error',
+                confirmButtonColor: '#ef4444'
+            });
+            return;
+        }
+        finalImageUrl = uploadRes.publicUrl;
+    }
+
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando datos...';
+
+    const payload = {
+        categoria_id: categoriaId,
+        nombre: nombre,
+        descripcion: descripcion,
+        precio: precio,
+        costo_unitario: costo,
+        estado: estado,
+        imagen: finalImageUrl,
+        es_inventariable: esInventariable,
+        stock_actual: stockActual,
+        stock_minimo: stockMinimo,
+        tiene_sabores: tieneSabores,
+        tipo_sabores: tipoSabores,
+        sabores: tieneSabores ? listaSaboresModal : []
+    };
+
+    if (idVal) {
+        payload.id = parseInt(idVal);
+    }
+
+    const res = await DB.guardarProducto(payload);
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk me-1"></i> Guardar Producto';
+
+    if (res.success) {
+        posToast(payload.id ? 'Producto actualizado correctamente' : '¡Producto registrado exitosamente!');
+        bootstrap.Modal.getInstance(document.getElementById('modalCrearProducto'))?.hide();
+
+        // Recargar catálogo
+        catalogoProductos = await DB.obtenerProductos();
+        aplicarFiltrosYRenderizar();
+
+        // Si la tabla de gestión está en el DOM, actualizarla
+        const tbodyGestion = document.getElementById('tablaGestionBody');
+        if (tbodyGestion) renderTablaGestion(catalogoProductos);
+    } else {
+        posAlert(res.error || 'Error al guardar el producto');
+    }
+}
+
+// -----------------------------------------------------------------
+// TABLA DE GESTIÓN Y EDICIÓN DE PRODUCTOS
+// -----------------------------------------------------------------
+function abrirModalGestionProductos() {
+    renderTablaGestion(catalogoProductos);
+    const modal = new bootstrap.Modal(document.getElementById('modalGestionarProductos'));
+    modal.show();
+}
+
+function renderTablaGestion(productos) {
+    const tbody = document.getElementById('tablaGestionBody');
+    const countSpan = document.getElementById('totalGestionCount');
+    if (!tbody) return;
+
+    if (countSpan) countSpan.textContent = productos.length;
+
+    if (productos.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">No se encontraron productos activos</td></tr>`;
+        return;
+    }
+
+    let html = '';
+    productos.forEach(p => {
+        const esInv = !!p.es_inventariable;
+        const stockActual = parseInt(p.stock_actual || 0);
+        const isAgotado = p.estado === 'agotado' || (esInv && stockActual <= 0);
+
+        let stockCol = '<span class="text-muted small">N/A</span>';
+        if (esInv) {
+            stockCol = `<span class="badge ${stockActual <= 5 ? 'bg-danger-subtle text-danger' : 'bg-light text-secondary'} border">${stockActual} u.</span>`;
+        }
+
+        let sabCol = '<span class="text-muted small">No</span>';
+        if (p.tiene_sabores && p.sabores && p.sabores.length > 0) {
+            sabCol = `<span class="badge bg-warning-subtle text-warning-emphasis border">${p.sabores.length} opciones</span>`;
+        }
+
+        const fotoHtml = p.imagen 
+            ? `<img src="${p.imagen}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;">`
+            : `<div class="rounded-3 bg-light d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`;
+
+        html += `
+            <tr>
+                <td>${fotoHtml}</td>
+                <td>
+                    <strong class="d-block text-dark small">${escapeHtml(p.nombre)}</strong>
+                    ${p.descripcion ? `<span class="text-secondary small d-block text-truncate" style="max-width: 200px;">${escapeHtml(p.descripcion)}</span>` : ''}
+                </td>
+                <td><span class="badge bg-light text-secondary border small">${escapeHtml(p.categoria_nombre || 'General')}</span></td>
+                <td class="fw-bold">${MONEDA} ${numberFormat(p.precio)}</td>
+                <td>${stockCol}</td>
+                <td>${sabCol}</td>
+                <td>
+                    <button type="button" class="btn btn-sm ${isAgotado ? 'btn-outline-danger' : 'btn-outline-success'} py-0 px-2 rounded-pill" onclick="toggleEstadoProductoGestion(${p.id})">
+                        ${isAgotado ? 'Agotado' : 'Disponible'}
+                    </button>
+                </td>
+                <td class="text-end">
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-primary" onclick="editarProductoDesdeGestion(${p.id})" title="Editar">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" onclick="eliminarProductoGestion(${p.id})" title="Eliminar">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function filtrarGestionTabla() {
+    const q = (document.getElementById('filtroGestionInput')?.value || '').toLowerCase().trim();
+    if (!q) {
+        renderTablaGestion(catalogoProductos);
+        return;
+    }
+    const fil = catalogoProductos.filter(p =>
+        p.nombre.toLowerCase().includes(q) ||
+        (p.categoria_nombre && p.categoria_nombre.toLowerCase().includes(q)) ||
+        (p.descripcion && p.descripcion.toLowerCase().includes(q))
+    );
+    renderTablaGestion(fil);
+}
+
+async function toggleEstadoProductoGestion(id) {
+    const res = await DB.toggleEstadoProducto(id);
+    if (res.success) {
+        posToast(`Estado cambiado a ${res.estado}`);
+        catalogoProductos = await DB.obtenerProductos();
+        renderTablaGestion(catalogoProductos);
+        aplicarFiltrosYRenderizar();
+    } else {
+        posAlert(res.error || 'Error al cambiar estado');
+    }
+}
+
+function editarProductoDesdeGestion(id) {
+    abrirModalRegistrarProducto(id, true);
+}
+
+async function eliminarProductoGestion(id) {
+    const p = catalogoProductos.find(x => x.id === id);
+    if (!p) return;
+
+    Swal.fire({
+        title: `¿Eliminar "${p.nombre}"?`,
+        text: 'El producto dejará de estar disponible en el catálogo del restaurante.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        confirmButtonText: 'Sí, eliminar',
+        cancelButtonText: 'Cancelar'
+    }).then(async res => {
+        if (res.isConfirmed) {
+            const delRes = await DB.eliminarProducto(id);
+            if (delRes.success) {
+                posToast('Producto eliminado');
+                catalogoProductos = await DB.obtenerProductos();
+                renderTablaGestion(catalogoProductos);
+                aplicarFiltrosYRenderizar();
+            } else {
+                posAlert(delRes.error || 'No se pudo eliminar el producto');
+            }
+        }
+    });
 }

@@ -22,134 +22,100 @@
             <!-- Topbar Dinámico -->
             <div id="topbarContainer"></div>
 
-            <main class="p-3 p-lg-4 flex-grow-1">
-                <!-- 4 Tarjetas KPI -->
+            <main class="p-3 p-lg-4 p-xl-5 flex-grow-1">
+                <!-- Header de Bienvenida -->
+                <div class="mb-4">
+                    <h2 class="fw-bold mb-1" id="saludoBienvenida" style="color: #0f172a; font-size: 1.85rem;">Bienvenido, Administrador General</h2>
+                    <p class="text-secondary mb-0" style="font-size: 0.95rem;">Resumen operativo del restaurante para hoy.</p>
+                </div>
+
+                <!-- 6 Tarjetas de Módulos (Grid) -->
                 <div class="row g-3 mb-4">
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body d-flex align-items-center justify-content-between p-3">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Ventas Hoy</span>
-                                    <h3 class="fw-bold mb-0 text-success mt-1" id="kpiVentasHoy">$ 0</h3>
-                                </div>
-                                <div class="bg-success-subtle text-success p-3 rounded-circle">
-                                    <i class="fa-solid fa-dollar-sign fs-4"></i>
-                                </div>
+                    <!-- 1. Mesas -->
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="mesas.html" class="module-card module-blue h-100 shadow-sm">
+                            <div class="module-icon-box">
+                                <i class="fa-solid fa-chair"></i>
                             </div>
-                        </div>
+                            <div class="module-card-title">Mesas</div>
+                            <div class="module-link">
+                                Ir a Mesas <i class="fa-solid fa-arrow-right fa-xs ms-1"></i>
+                            </div>
+                        </a>
                     </div>
 
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body d-flex align-items-center justify-content-between p-3">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Mesas Ocupadas</span>
-                                    <h3 class="fw-bold mb-0 text-primary mt-1" id="kpiMesasOcupadas">0 / 0</h3>
-                                </div>
-                                <div class="bg-primary-subtle text-primary p-3 rounded-circle">
-                                    <i class="fa-solid fa-chair fs-4"></i>
-                                </div>
+                    <!-- 2. Pedidos -->
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="pedidos.html" class="module-card module-amber h-100 shadow-sm">
+                            <div class="module-icon-box">
+                                <i class="fa-solid fa-receipt"></i>
                             </div>
-                        </div>
+                            <div class="module-card-title">Pedidos</div>
+                            <div class="module-link">
+                                Ir a Pedidos <i class="fa-solid fa-arrow-right fa-xs ms-1"></i>
+                            </div>
+                        </a>
                     </div>
 
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body d-flex align-items-center justify-content-between p-3">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">En Cocina</span>
-                                    <h3 class="fw-bold mb-0 text-warning mt-1" id="kpiPedidosCocina">0</h3>
-                                </div>
-                                <div class="bg-warning-subtle text-warning p-3 rounded-circle">
-                                    <i class="fa-solid fa-fire-burner fs-4"></i>
-                                </div>
+                    <!-- 3. Cocina -->
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="cocina.html" class="module-card module-rose h-100 shadow-sm">
+                            <div class="module-icon-box">
+                                <i class="fa-solid fa-fire-burner"></i>
                             </div>
-                        </div>
+                            <div class="module-card-title">Cocina</div>
+                            <div class="module-link">
+                                Ir a Cocina <i class="fa-solid fa-arrow-right fa-xs ms-1"></i>
+                            </div>
+                        </a>
                     </div>
 
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body d-flex align-items-center justify-content-between p-3">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Stock Bajo / Agotado</span>
-                                    <h3 class="fw-bold mb-0 text-danger mt-1" id="kpiStockBajo">0</h3>
-                                </div>
-                                <div class="bg-danger-subtle text-danger p-3 rounded-circle">
-                                    <i class="fa-solid fa-triangle-exclamation fs-4"></i>
-                                </div>
+                    <!-- 4. Caja -->
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="caja.html" class="module-card module-emerald h-100 shadow-sm">
+                            <div class="module-icon-box">
+                                <i class="fa-solid fa-cash-register"></i>
                             </div>
-                        </div>
+                            <div class="module-card-title">Caja</div>
+                            <div class="module-link">
+                                Ir a Caja <i class="fa-solid fa-arrow-right fa-xs ms-1"></i>
+                            </div>
+                        </a>
+                    </div>
+
+                    <!-- 5. Ventas -->
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="ventas.html" class="module-card module-cyan h-100 shadow-sm">
+                            <div class="module-icon-box">
+                                <i class="fa-solid fa-chart-line"></i>
+                            </div>
+                            <div class="module-card-title">Ventas</div>
+                            <div class="module-link">
+                                Ir a Ventas <i class="fa-solid fa-arrow-right fa-xs ms-1"></i>
+                            </div>
+                        </a>
+                    </div>
+
+                    <!-- 6. Inventario -->
+                    <div class="col-6 col-md-4 col-xl-2">
+                        <a href="inventario.html" class="module-card module-slate h-100 shadow-sm">
+                            <div class="module-icon-box">
+                                <i class="fa-solid fa-boxes-stacked"></i>
+                            </div>
+                            <div class="module-card-title">Inventario</div>
+                            <div class="module-link">
+                                Ir a Inventario <i class="fa-solid fa-arrow-right fa-xs ms-1"></i>
+                            </div>
+                        </a>
                     </div>
                 </div>
 
-                <!-- Gráfica y Accesos Rápidos -->
-                <div class="row g-4 mb-4">
-                    <div class="col-12 col-lg-7">
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-transparent border-0 pt-3 px-3 d-flex justify-content-between align-items-center">
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-chart-pie me-2 text-warning"></i> Métodos de Pago Hoy</h6>
-                            </div>
-                            <div class="card-body p-3" style="min-height: 250px;">
-                                <canvas id="chartMetodosPago"></canvas>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-12 col-lg-5">
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-transparent border-0 pt-3 px-3">
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-bolt me-2 text-warning"></i> Acciones Rápidas</h6>
-                            </div>
-                            <div class="card-body p-3 d-flex flex-column gap-2 justify-content-center">
-                                <a href="pedidos.html" class="btn btn-pos-primary py-2 d-flex align-items-center justify-content-between">
-                                    <span><i class="fa-solid fa-receipt me-2"></i> Tomar Nueva Comanda</span>
-                                    <i class="fa-solid fa-arrow-right"></i>
-                                </a>
-                                <a href="mesas.html" class="btn btn-outline-primary py-2 d-flex align-items-center justify-content-between">
-                                    <span><i class="fa-solid fa-chair me-2"></i> Ver Plano de Mesas</span>
-                                    <i class="fa-solid fa-arrow-right"></i>
-                                </a>
-                                <a href="cocina.html" class="btn btn-outline-warning py-2 d-flex align-items-center justify-content-between text-dark">
-                                    <span><i class="fa-solid fa-fire-burner me-2"></i> Monitor de Cocina (KDS)</span>
-                                    <i class="fa-solid fa-arrow-right"></i>
-                                </a>
-                                <a href="caja.html" class="btn btn-outline-success py-2 d-flex align-items-center justify-content-between">
-                                    <span><i class="fa-solid fa-cash-register me-2"></i> Módulo de Caja y Cobro</span>
-                                    <i class="fa-solid fa-arrow-right"></i>
-                                </a>
-                                <a href="inventario.html" class="btn btn-outline-secondary py-2 d-flex align-items-center justify-content-between">
-                                    <span><i class="fa-solid fa-boxes-stacked me-2"></i> Gestión de Inventario</span>
-                                    <i class="fa-solid fa-arrow-right"></i>
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Tabla de Pedidos Recientes -->
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-transparent border-0 pt-3 px-3 d-flex justify-content-between align-items-center">
-                        <h6 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left me-2 text-secondary"></i> Comandas Activas Recientes</h6>
-                        <a href="pedidos.html" class="small text-decoration-none">Ver todas las comandas &rarr;</a>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>ID</th>
-                                        <th>Tipo / Ubicación</th>
-                                        <th>Cliente</th>
-                                        <th>Total</th>
-                                        <th>Estado</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tablaPedidosRecientesBody">
-                                    <tr><td colspan="5" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando pedidos...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                <!-- Estado del Sistema -->
+                <div class="system-status-card shadow-sm">
+                    <h5 class="system-status-title">Estado del Sistema</h5>
+                    <p class="system-status-text">
+                        Has iniciado sesión correctamente con el rol <span class="badge-role-admin" id="badgeRolUsuario">ADMIN</span>. Utiliza la barra lateral para navegar entre los módulos operativos.
+                    </p>
                 </div>
             </main>
         </div>

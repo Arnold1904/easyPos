@@ -67,6 +67,95 @@ const DB = {
         return { success: true, nuevo_estado: nuevoEstado };
     },
 
+    async crearMesa(datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const { count } = await sb.from('mesas').select('*', { count: 'exact', head: true }).eq('activo', true);
+            const total = count || 0;
+            const pos_x = 40 + ((total % 6) * 130);
+            const pos_y = 40 + (Math.floor(total / 6) * 130);
+
+            const { data, error } = await sb.from('mesas').insert({
+                numero: datos.numero.trim(),
+                capacidad: parseInt(datos.capacidad) || 4,
+                tipo: datos.tipo || 'cuadrada',
+                estado: datos.estado || 'disponible',
+                pos_x: pos_x,
+                pos_y: pos_y,
+                activo: true
+            }).select().single();
+
+            if (error) throw error;
+            return { success: true, mesa: data };
+        } catch (err) {
+            console.error('[DB Crear Mesa]', err);
+            return { success: false, error: err.message || 'Error al crear la mesa' };
+        }
+    },
+
+    async actualizarMesa(id, datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const updatePayload = {
+                numero: datos.numero.trim(),
+                capacidad: parseInt(datos.capacidad) || 4,
+                tipo: datos.tipo || 'cuadrada'
+            };
+            if (datos.estado) {
+                updatePayload.estado = datos.estado;
+            }
+
+            const { data, error } = await sb.from('mesas').update(updatePayload).eq('id', id).select().single();
+            if (error) throw error;
+            return { success: true, mesa: data };
+        } catch (err) {
+            console.error('[DB Actualizar Mesa]', err);
+            return { success: false, error: err.message || 'Error al actualizar la mesa' };
+        }
+    },
+
+    async eliminarMesa(id) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            // Verificar si la mesa tiene un pedido activo
+            const { data: pedidosActivos, error: errPed } = await sb
+                .from('pedidos')
+                .select('id, estado')
+                .eq('mesa_id', id)
+                .in('estado', ['abierto', 'en_preparacion', 'servido']);
+
+            if (pedidosActivos && pedidosActivos.length > 0) {
+                return { 
+                    success: false, 
+                    error: `No se puede eliminar la mesa porque tiene el Pedido #${pedidosActivos[0].id} en curso (${pedidosActivos[0].estado}). Despacha o cobra el pedido primero.` 
+                };
+            }
+
+            // Desactivar mesa de forma segura (soft delete)
+            const { error } = await sb.from('mesas').update({ activo: false }).eq('id', id);
+            if (error) throw error;
+
+            return { success: true };
+        } catch (err) {
+            console.error('[DB Eliminar Mesa]', err);
+            return { success: false, error: err.message || 'Error al eliminar la mesa' };
+        }
+    },
+
+    async obtenerMesaPorId(id) {
+        const sb = window.getSupabase();
+        if (!sb) return null;
+        const { data, error } = await sb.from('mesas').select('*').eq('id', id).single();
+        if (error) return null;
+        return data;
+    },
+
     // -------------------------------------------------------------
     // 3. CATEGORÍAS Y PRODUCTOS
     // -------------------------------------------------------------
@@ -146,6 +235,82 @@ const DB = {
         const { error } = await sb.from('productos').update({ estado: nuevoEstado }).eq('id', id);
         if (error) return { success: false, error: error.message };
         return { success: true, estado: nuevoEstado };
+    },
+
+    async eliminarProducto(id) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const { error } = await sb.from('productos').update({ activo: false }).eq('id', id);
+        if (error) return { success: false, error: error.message };
+        return { success: true };
+    },
+
+    // -------------------------------------------------------------
+    // GESTIÓN DE IMÁGENES EN SUPABASE STORAGE
+    // -------------------------------------------------------------
+    async subirImagenProducto(fileBlob, nombreOriginal = 'producto.webp') {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            let ext = 'webp';
+            if (fileBlob.type === 'image/jpeg') ext = 'jpg';
+            else if (fileBlob.type === 'image/png') ext = 'png';
+            else if (fileBlob.type === 'image/webp') ext = 'webp';
+            else if (fileBlob.type === 'image/gif') ext = 'gif';
+
+            const safeName = (nombreOriginal || 'prod').toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 20);
+            const fileName = `prod_${safeName}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`;
+            const filePath = `${fileName}`;
+
+            const { data, error } = await sb.storage
+                .from('productos')
+                .upload(filePath, fileBlob, {
+                    contentType: fileBlob.type || 'image/webp',
+                    upsert: true
+                });
+
+            if (error) {
+                if (error.message && (error.message.includes('bucket not found') || error.message.includes('The resource was not found') || error.statusCode === '404')) {
+                    throw new Error('El bucket "productos" no existe en Supabase Storage. Debes crearlo en tu panel de Supabase o ejecutar scripts/setup_storage.sql');
+                }
+                throw error;
+            }
+
+            const { data: publicData } = sb.storage.from('productos').getPublicUrl(filePath);
+            return {
+                success: true,
+                publicUrl: publicData.publicUrl,
+                path: filePath
+            };
+        } catch (err) {
+            console.error('[Storage Error]', err);
+            return { success: false, error: err.message || 'Error al subir imagen a Supabase Storage' };
+        }
+    },
+
+    async eliminarImagenStorage(urlOPath) {
+        const sb = window.getSupabase();
+        if (!sb || !urlOPath) return { success: false };
+
+        try {
+            let filePath = urlOPath;
+            if (urlOPath.includes('/productos/')) {
+                const parts = urlOPath.split('/productos/');
+                filePath = parts[parts.length - 1];
+            }
+
+            if (!filePath || filePath.startsWith('http')) {
+                return { success: true };
+            }
+
+            await sb.storage.from('productos').remove([filePath]);
+            return { success: true };
+        } catch (err) {
+            console.warn('[Storage remove warning]', err);
+            return { success: false, error: err.message };
+        }
     },
 
     // -------------------------------------------------------------

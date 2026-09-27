@@ -23,20 +23,100 @@
             <div id="topbarContainer"></div>
 
             <main class="p-3 p-lg-4 flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <!-- Barra Superior de Cocina (KDS) -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <div>
-                        <h4 class="fw-bold mb-0">Comandas en Cocina</h4>
-                        <small class="text-muted">Actualización automática en tiempo real</small>
+                        <h3 class="fw-bold mb-1 d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-fire-burner text-warning"></i>
+                            <span>Monitor de Cocina (KDS)</span>
+                        </h3>
+                        <p class="text-secondary mb-0" style="font-size: 0.95rem;">Control en tiempo real de comandas activas y tiempos de preparación.</p>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cargarPedidosCocina()">
-                        <i class="fa-solid fa-rotate me-1"></i> Refrescar
-                    </button>
+
+                    <!-- Controles de Cocina -->
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div class="form-check form-switch me-2 mb-0 d-flex align-items-center gap-2">
+                            <input class="form-check-input" type="checkbox" id="checkAutoRefresco" checked style="cursor: pointer; width: 2.5rem; height: 1.25rem;">
+                            <label class="form-check-label small text-secondary fw-semibold" for="checkAutoRefresco" style="user-select: none; cursor: pointer;">Auto-refrescar (10s)</label>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-white" id="btnSonidoToggle" onclick="toggleSonido()" title="Sonido al llegar nuevas comandas">
+                            <i class="fa-solid fa-volume-high text-secondary" id="iconoSonido"></i>
+                            <span id="textoSonido" class="fw-medium">Audio Activo</span>
+                        </button>
+                        <button type="button" class="btn btn-sm text-white d-flex align-items-center gap-2 px-3 py-2 rounded-3 fw-semibold shadow-sm" style="background-color: #10b981; border: none;" onclick="cargarComandasCocina(true)" title="Recargar pedidos">
+                            <i class="fa-solid fa-rotate" id="iconoRefrescar"></i>
+                            <span>Actualizar</span>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- Grilla de Tarjetas KDS -->
-                <div class="row g-3" id="gridKds">
-                    <div class="col-12 text-center py-5 text-muted">
-                        <span class="spinner-border spinner-border-sm me-2"></span> Cargando monitor de cocina...
+                <!-- Tarjetas de Métricas Rápidas (4 KPIs) -->
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-md-3">
+                        <div class="card border-0 shadow-sm filter-kds-pill active-pill rounded-4" data-filtro="todos" style="cursor: pointer;" onclick="filtrarComandas('todos', this)" title="Ver todas las comandas">
+                            <div class="card-body p-3 p-xl-4 d-flex align-items-center justify-content-between">
+                                <div>
+                                    <small class="text-secondary d-block fw-medium mb-1">Comandas Activas</small>
+                                    <span class="fs-2 fw-bold text-dark lh-1" id="metricTotal">0</span>
+                                </div>
+                                <div class="bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                                    <i class="fa-solid fa-receipt fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <div class="card border-0 shadow-sm filter-kds-pill rounded-4" data-filtro="en_preparacion" style="cursor: pointer;" onclick="filtrarComandas('en_preparacion', this)" title="Ver en preparación">
+                            <div class="card-body p-3 p-xl-4 d-flex align-items-center justify-content-between">
+                                <div>
+                                    <small class="text-secondary d-block fw-medium mb-1">En Preparación</small>
+                                    <span class="fs-2 fw-bold lh-1" style="color: #f59e0b;" id="metricPreparacion">0</span>
+                                </div>
+                                <div class="bg-warning-subtle rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; color: #f59e0b;">
+                                    <i class="fa-solid fa-fire-burner fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <div class="card border-0 shadow-sm filter-kds-pill rounded-4" data-filtro="servido" style="cursor: pointer;" onclick="filtrarComandas('servido', this)" title="Ver listas o servidas">
+                            <div class="card-body p-3 p-xl-4 d-flex align-items-center justify-content-between">
+                                <div>
+                                    <small class="text-secondary d-block fw-medium mb-1">Listas / Servidas</small>
+                                    <span class="fs-2 fw-bold lh-1" style="color: #10b981;" id="metricServidas">0</span>
+                                </div>
+                                <div class="bg-success-subtle text-success rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                                    <i class="fa-solid fa-bell-concierge fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <div class="card border-0 shadow-sm rounded-4">
+                            <div class="card-body p-3 p-xl-4 d-flex align-items-center justify-content-between">
+                                <div>
+                                    <small class="text-secondary d-block fw-medium mb-1">Tiempo Promedio</small>
+                                    <span class="fs-2 fw-bold lh-1" style="color: #06b6d4;" id="metricTiempoPromedio">0 min</span>
+                                </div>
+                                <div class="bg-info-subtle text-info rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                                    <i class="fa-solid fa-stopwatch fs-5"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenedor Principal de Comandas -->
+                <div id="comandasCocinaContainer" class="row g-4">
+                    <div class="col-12 text-center py-5 my-5">
+                        <div class="mb-3">
+                            <i class="fa-solid fa-clipboard-check" style="font-size: 3.8rem; color: #94a3b8;"></i>
+                        </div>
+                        <h4 class="fw-bold mb-2 text-dark" style="color: #334155;">No hay comandas pendientes</h4>
+                        <p class="text-secondary mb-0 mx-auto" style="max-width: 550px; font-size: 0.95rem;">La cocina está al día. Las nuevas órdenes tomadas en las mesas aparecerán aquí automáticamente.</p>
                     </div>
                 </div>
             </main>

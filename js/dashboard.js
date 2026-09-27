@@ -9,9 +9,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 2. Renderizar navegación
     UI.renderSidebar('dashboard');
-    document.getElementById('paginaTituloDisplay').textContent = 'Panel de Control Principal';
+    const titleEl = document.getElementById('paginaTituloDisplay');
+    if (titleEl) titleEl.textContent = 'Panel de Control';
 
-    // 3. Cargar datos
+    // 3. Cargar información de bienvenida
+    const u = Auth.obtenerUsuarioActual();
+    const nombre = u && u.nombre ? u.nombre : 'Administrador General';
+    const rol = u && u.rol ? u.rol.toUpperCase() : 'ADMIN';
+
+    const saludoEl = document.getElementById('saludoBienvenida');
+    if (saludoEl) saludoEl.textContent = `Bienvenido, ${nombre}`;
+
+    const badgeEl = document.getElementById('badgeRolUsuario');
+    if (badgeEl) badgeEl.textContent = rol;
+
+    // 4. Cargar datos si existen elementos de métricas
     await cargarMetricasDashboard();
 });
 
@@ -74,11 +86,15 @@ async function cargarMetricasDashboard() {
         ventasTrf = 45000;
     }
 
-    // Actualizar KPIs en DOM
-    document.getElementById('kpiVentasHoy').textContent = `${MONEDA} ${numberFormat(totalVentas)}`;
-    document.getElementById('kpiMesasOcupadas').textContent = `${mesasOcupadas} / ${totalMesas}`;
-    document.getElementById('kpiPedidosCocina').textContent = pedidosCocinaCount;
-    document.getElementById('kpiStockBajo').textContent = stockBajoCount;
+    // Actualizar KPIs en DOM si existen
+    const elVentas = document.getElementById('kpiVentasHoy');
+    if (elVentas) elVentas.textContent = `${MONEDA} ${numberFormat(totalVentas)}`;
+    const elMesas = document.getElementById('kpiMesasOcupadas');
+    if (elMesas) elMesas.textContent = `${mesasOcupadas} / ${totalMesas}`;
+    const elCocina = document.getElementById('kpiPedidosCocina');
+    if (elCocina) elCocina.textContent = pedidosCocinaCount;
+    const elStock = document.getElementById('kpiStockBajo');
+    if (elStock) elStock.textContent = stockBajoCount;
 
     // Renderizar gráfico con Chart.js
     renderGraficoVentas(ventasEfectivo, ventasTarjeta, ventasTrf);
