@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "cleanUrls": true,
+  "routes": [
+    { "src": "/login", "dest": "/login.html" },
+    { "src": "/mesas", "dest": "/mesas.html" },
+    { "src": "/pedidos", "dest": "/pedidos.html" },
+    { "src": "/cocina", "dest": "/cocina.html" },
+    { "src": "/caja", "dest": "/caja.html" },
+    { "src": "/inventario", "dest": "/inventario.html" },
+    { "src": "/ventas", "dest": "/ventas.html" },
+    { "src": "/turnos", "dest": "/turnos.html" },
+    { "src": "/configuraciones", "dest": "/configuraciones.html" },
+    { "src": "/recibo", "dest": "/recibo.html" },
+    { "src": "/imprimir_comanda", "dest": "/imprimir_comanda.html" },
+    { "src": "/imprimir_cuadre", "dest": "/imprimir_cuadre.html" },
+    { "src": "/", "dest": "/index.html" }
+  ]
+}

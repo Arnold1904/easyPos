@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comprobante de Cuadre de Caja - POS Restaurante</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
+        body { background: #f1f5f9; padding: 20px; display: flex; justify-content: center; }
+        .ticket {
+            width: 80mm;
+            background: #ffffff;
+            padding: 12px;
+            font-size: 12px;
+            color: #000000;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .text-center { text-align: center; }
+        .text-end { text-align: right; }
+        .fw-bold { font-weight: bold; }
+        .border-top { border-top: 1px dashed #000; margin-top: 6px; padding-top: 6px; }
+        .border-bottom { border-bottom: 1px dashed #000; margin-bottom: 6px; padding-bottom: 6px; }
+        .row-line { display: flex; justify-content: space-between; margin: 3px 0; }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .ticket { box-shadow: none; width: 100%; padding: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ticket">
+        <div class="text-center border-bottom">
+            <h3 class="fw-bold">COMPROBANTE DE CIERRE</h3>
+            <div style="font-weight: bold;" id="tId">TURNO #--</div>
+            <div id="tFecha" style="font-size: 11px;">--/--/----</div>
+        </div>
+
+        <div class="border-bottom" style="font-size: 11px;">
+            <div class="row-line"><span>Apertura:</span><span id="tApertura">--</span></div>
+            <div class="row-line"><span>Cierre:</span><span id="tCierre">--</span></div>
+        </div>
+
+        <div class="border-bottom">
+            <div class="row-line"><span>Base Inicial:</span><span id="tBase">$ 0</span></div>
+            <div class="row-line"><span>Ventas Efectivo (+):</span><span id="tEf">$ 0</span></div>
+            <div class="row-line"><span>Gastos Menores (-):</span><span id="tGas">$ 0</span></div>
+            <div class="row-line border-top fw-bold"><span>Total Esperado:</span><span id="tEsp">$ 0</span></div>
+        </div>
+
+        <div class="border-bottom">
+            <div class="row-line"><span>Efectivo Declarado:</span><span id="tDec" class="fw-bold">$ 0</span></div>
+            <div class="row-line fw-bold"><span>Diferencia:</span><span id="tDif">$ 0</span></div>
+        </div>
+
+        <div class="border-bottom">
+            <div class="row-line"><span>Ventas con Tarjeta:</span><span id="tTar">$ 0</span></div>
+            <div class="row-line"><span>Ventas Transferencia/QR:</span><span id="tTrf">$ 0</span></div>
+        </div>
+
+        <div class="text-center" style="margin-top: 25px; padding-top: 15px; border-top: 1px solid #000;">
+            <small>Firma del Cajero / Responsable</small>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="js/supabaseClient.js"></script>
+    <script src="js/db.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id = urlParams.get('id');
+            if (!id) return;
+
+            const sb = window.getSupabase();
+            if (!sb) return;
+
+            const { data: t } = await sb.from('turnos_caja').select('*').eq('id', id).single();
+            if (!t) return;
+
+            document.getElementById('tId').textContent = 'TURNO #' + t.id;
+            document.getElementById('tFecha').textContent = new Date(t.fecha_apertura).toLocaleDateString();
+            document.getElementById('tApertura').textContent = new Date(t.fecha_apertura).toLocaleTimeString();
+            document.getElementById('tCierre').textContent = t.fecha_cierre ? new Date(t.fecha_cierre).toLocaleTimeString() : 'En curso';
+
+            const base = parseFloat(t.monto_inicial || 0);
+            const ef = parseFloat(t.ventas_efectivo || 0);
+            const gas = parseFloat(t.total_gastos || 0);
+            const esp = base + ef - gas;
+            const dec = parseFloat(t.monto_declarado || 0);
+            const dif = parseFloat(t.diferencia || 0);
+
+            document.getElementById('tBase').textContent = '$ ' + base.toLocaleString();
+            document.getElementById('tEf').textContent = '$ ' + ef.toLocaleString();
+            document.getElementById('tGas').textContent = '$ ' + gas.toLocaleString();
+            document.getElementById('tEsp').textContent = '$ ' + esp.toLocaleString();
+            document.getElementById('tDec').textContent = '$ ' + dec.toLocaleString();
+            document.getElementById('tDif').textContent = (dif >= 0 ? '+$ ' : '-$ ') + Math.abs(dif).toLocaleString();
+
+            document.getElementById('tTar').textContent = '$ ' + parseFloat(t.ventas_tarjeta || 0).toLocaleString();
+            document.getElementById('tTrf').textContent = '$ ' + parseFloat(t.ventas_transferencia || 0).toLocaleString();
+
+            setTimeout(() => { window.print(); }, 400);
+        });
+    </script>
+</body>
+</html>

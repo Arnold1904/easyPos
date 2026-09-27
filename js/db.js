@@ -1,0 +1,653 @@
+/**
+ * CAPA DE DATOS (DB.js)
+ * Métodos unificados para interactuar con Supabase (PostgreSQL)
+ * Incluye llamadas a RPCs y fallbacks de respaldo
+ */
+
+const DB = {
+    // -------------------------------------------------------------
+    // 1. CONFIGURACIÓN DEL RESTAURANTE
+    // -------------------------------------------------------------
+    async obtenerConfiguracion() {
+        const sb = window.getSupabase();
+        if (!sb) {
+            return {
+                nombre_restaurante: 'PosRestaurante Gourmet',
+                moneda: '$',
+                impuesto_porcentaje: 19.00,
+                propina_sugerida: 10.00,
+                color_primario: '#f97316',
+                modo_oscuro: false
+            };
+        }
+        const { data, error } = await sb.from('configuracion').select('*').eq('id', 1).single();
+        if (error || !data) return null;
+        return data;
+    },
+
+    async guardarConfiguracion(datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+        const { data, error } = await sb.from('configuracion').upsert({ id: 1, ...datos }).select().single();
+        if (error) return { success: false, error: error.message };
+        return { success: true, data };
+    },
+
+    // -------------------------------------------------------------
+    // 2. MESAS
+    // -------------------------------------------------------------
+    async obtenerMesas() {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+        const { data, error } = await sb.from('mesas').select('*').eq('activo', true).order('id', { ascending: true });
+        if (error) { console.error('Error mesas:', error); return []; }
+        return data || [];
+    },
+
+    async guardarPosicionesMesas(mesasCoord) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+        
+        for (const m of mesasCoord) {
+            await sb.from('mesas').update({ pos_x: m.pos_x, pos_y: m.pos_y }).eq('id', m.id);
+        }
+        return { success: true };
+    },
+
+    async toggleReservaMesa(mesaId) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const { data: mesa } = await sb.from('mesas').select('estado').eq('id', mesaId).single();
+        if (!mesa) return { success: false, error: 'Mesa no encontrada' };
+
+        const nuevoEstado = mesa.estado === 'reservada' ? 'disponible' : 'reservada';
+        const { error } = await sb.from('mesas').update({ estado: nuevoEstado }).eq('id', mesaId);
+        if (error) return { success: false, error: error.message };
+        return { success: true, nuevo_estado: nuevoEstado };
+    },
+
+    // -------------------------------------------------------------
+    // 3. CATEGORÍAS Y PRODUCTOS
+    // -------------------------------------------------------------
+    async obtenerCategorias() {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+        const { data, error } = await sb.from('categorias').select('*').eq('activo', true).order('nombre');
+        return error ? [] : (data || []);
+    },
+
+    async obtenerProductos() {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+        const { data, error } = await sb
+            .from('productos')
+            .select(`
+                *,
+                categorias ( id, nombre, icono )
+            `)
+            .eq('activo', true)
+            .is('deleted_at', null)
+            .order('nombre');
+
+        if (error) {
+            console.error('Error cargando productos:', error);
+            return [];
+        }
+
+        return (data || []).map(p => ({
+            ...p,
+            categoria_nombre: p.categorias?.nombre || 'General',
+            categoria_icono: p.categorias?.icono || 'fa-utensils',
+            sabores: Array.isArray(p.sabores) ? p.sabores : (typeof p.sabores === 'string' ? JSON.parse(p.sabores || '[]') : [])
+        }));
+    },
+
+    async guardarProducto(producto) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const payload = {
+            categoria_id: producto.categoria_id,
+            nombre: producto.nombre,
+            descripcion: producto.descripcion,
+            precio: parseFloat(producto.precio || 0),
+            estado: producto.estado || 'disponible',
+            es_inventariable: !!producto.es_inventariable,
+            costo_unitario: parseFloat(producto.costo_unitario || 0),
+            stock_actual: parseInt(producto.stock_actual || 0),
+            stock_minimo: parseInt(producto.stock_minimo || 5),
+            tiene_sabores: !!producto.tiene_sabores,
+            tipo_sabores: producto.tipo_sabores || 'multi',
+            sabores: producto.sabores || [],
+            activo: true
+        };
+
+        if (producto.id) {
+            payload.actualizado_en = new Date().toISOString();
+            const { error } = await sb.from('productos').update(payload).eq('id', producto.id);
+            if (error) return { success: false, error: error.message };
+            return { success: true };
+        } else {
+            const { error } = await sb.from('productos').insert(payload);
+            if (error) return { success: false, error: error.message };
+            return { success: true };
+        }
+    },
+
+    async toggleEstadoProducto(id) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const { data: p } = await sb.from('productos').select('estado').eq('id', id).single();
+        if (!p) return { success: false, error: 'Producto no encontrado' };
+
+        const nuevoEstado = p.estado === 'disponible' ? 'agotado' : 'disponible';
+        const { error } = await sb.from('productos').update({ estado: nuevoEstado }).eq('id', id);
+        if (error) return { success: false, error: error.message };
+        return { success: true, estado: nuevoEstado };
+    },
+
+    // -------------------------------------------------------------
+    // 4. COMANDAS Y PEDIDOS (TRANSACCIÓN ATÓMICA)
+    // -------------------------------------------------------------
+    async crearPedido(datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        // 1. Intentar llamar al RPC atómico de PostgreSQL
+        try {
+            const { data, error } = await sb.rpc('crear_pedido', { p_datos: datos });
+            if (!error && data && data.success) {
+                return data;
+            }
+            if (error) {
+                console.warn('[DB] Fallback al método directo para crearPedido:', error.message);
+            }
+        } catch (e) {
+            console.warn('[DB] RPC crear_pedido no disponible, ejecutando en cliente:', e);
+        }
+
+        // 2. Fallback directo en cliente
+        try {
+            const tipo = datos.tipo_pedido || 'mesa';
+            const mesaId = (tipo === 'mesa') ? datos.mesa_id : null;
+
+            // Obtener turno activo
+            const turno = await this.obtenerTurnoActivo();
+
+            const { data: pedido, error: errPed } = await sb.from('pedidos').insert({
+                mesa_id: mesaId,
+                tipo_pedido: tipo,
+                usuario_id: datos.usuario_id,
+                turno_id: turno ? turno.id : null,
+                cliente_nombre: datos.cliente_nombre || 'General',
+                telefono_cliente: datos.telefono_cliente || null,
+                direccion_entrega: datos.direccion_entrega || null,
+                estado: 'en_preparacion',
+                subtotal: datos.total,
+                total: datos.total,
+                notas: datos.notas || null
+            }).select().single();
+
+            if (errPed || !pedido) throw new Error(errPed ? errPed.message : 'No se pudo crear el pedido');
+
+            // Insertar renglones y descontar stock
+            for (const item of (datos.items || [])) {
+                const prodId = item.producto_id || item.id;
+                const cant = Math.max(1, parseInt(item.cantidad || 1));
+                const prec = parseFloat(item.precio || 0);
+
+                await sb.from('pedido_detalles').insert({
+                    pedido_id: pedido.id,
+                    producto_id: prodId,
+                    cantidad: cant,
+                    precio_unitario: prec,
+                    subtotal: cant * prec,
+                    sabores: item.sabores || null,
+                    notas: item.notas || null
+                });
+
+                // Consultar inventario
+                const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual').eq('id', prodId).single();
+                if (prod && prod.es_inventariable) {
+                    const nuevoStock = prod.stock_actual - cant;
+                    await sb.from('productos').update({
+                        stock_actual: nuevoStock,
+                        estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                    }).eq('id', prodId);
+
+                    await sb.from('movimientos_inventario').insert({
+                        producto_id: prodId,
+                        tipo: 'salida_venta',
+                        cantidad: cant,
+                        stock_anterior: prod.stock_actual,
+                        stock_nuevo: nuevoStock,
+                        referencia_id: pedido.id,
+                        usuario_id: datos.usuario_id,
+                        motivo: `Venta en Pedido #${pedido.id} (${tipo})`
+                    });
+                }
+            }
+
+            if (tipo === 'mesa' && mesaId) {
+                await sb.from('mesas').update({ estado: 'ocupada' }).eq('id', mesaId);
+            }
+
+            return { success: true, pedido_id: pedido.id, message: `¡Pedido #${pedido.id} creado con éxito!` };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    },
+
+    async cambiarEstadoPedido(pedidoId, nuevoEstado, usuarioId = null) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        // 1. Intentar RPC atómico
+        try {
+            const { data, error } = await sb.rpc('cambiar_estado_pedido', {
+                p_pedido_id: pedidoId,
+                p_nuevo_estado: nuevoEstado,
+                p_usuario_id: usuarioId
+            });
+            if (!error && data && data.success) return data;
+        } catch (e) {
+            console.warn('[DB] Fallback cambiarEstadoPedido:', e);
+        }
+
+        // 2. Fallback cliente
+        try {
+            const { data: pedido } = await sb.from('pedidos').select('*').eq('id', pedidoId).single();
+            if (!pedido) return { success: false, error: 'Pedido no encontrado' };
+
+            await sb.from('pedidos').update({ estado: nuevoEstado, actualizado_en: new Date().toISOString() }).eq('id', pedidoId);
+
+            if (nuevoEstado === 'cancelado' && pedido.estado !== 'cancelado') {
+                const { data: detalles } = await sb.from('pedido_detalles').select('producto_id, cantidad').eq('pedido_id', pedidoId);
+                for (const det of (detalles || [])) {
+                    const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual').eq('id', det.producto_id).single();
+                    if (prod && prod.es_inventariable) {
+                        const nuevoStock = prod.stock_actual + det.cantidad;
+                        await sb.from('productos').update({
+                            stock_actual: nuevoStock,
+                            estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                        }).eq('id', det.producto_id);
+
+                        await sb.from('movimientos_inventario').insert({
+                            producto_id: det.producto_id,
+                            tipo: 'anulacion',
+                            cantidad: det.cantidad,
+                            stock_anterior: prod.stock_actual,
+                            stock_nuevo: nuevoStock,
+                            referencia_id: pedidoId,
+                            usuario_id: usuarioId,
+                            motivo: `Cancelación de Pedido #${pedidoId}`
+                        });
+                    }
+                }
+            }
+
+            if ((nuevoEstado === 'pagado' || nuevoEstado === 'cancelado') && pedido.mesa_id) {
+                await sb.from('mesas').update({ estado: 'disponible' }).eq('id', pedido.mesa_id);
+            }
+
+            return { success: true, message: `Estado actualizado a ${nuevoEstado}` };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    },
+
+    async obtenerPedidosActivos(filtro = {}) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        let query = sb
+            .from('pedidos')
+            .select(`
+                *,
+                mesas ( id, numero ),
+                pedido_detalles (
+                    id, cantidad, precio_unitario, subtotal, sabores, notas,
+                    productos ( id, nombre )
+                )
+            `)
+            .in('estado', ['abierto', 'en_preparacion', 'servido'])
+            .order('id', { ascending: false });
+
+        if (filtro.tipo) {
+            query = query.eq('tipo_pedido', filtro.tipo);
+        }
+
+        const { data, error } = await query;
+        if (error) { console.error('Error pedidos activos:', error); return []; }
+        return data || [];
+    },
+
+    async obtenerPedidoPorId(id) {
+        const sb = window.getSupabase();
+        if (!sb) return null;
+
+        const { data, error } = await sb
+            .from('pedidos')
+            .select(`
+                *,
+                mesas ( id, numero ),
+                pedido_detalles (
+                    id, cantidad, precio_unitario, subtotal, sabores, notas,
+                    productos ( id, nombre )
+                )
+            `)
+            .eq('id', id)
+            .single();
+
+        return error ? null : data;
+    },
+
+    // -------------------------------------------------------------
+    // 5. CAJA, TURNOS Y PAGOS
+    // -------------------------------------------------------------
+    async obtenerTurnoActivo() {
+        const sb = window.getSupabase();
+        if (!sb) return null;
+        const { data } = await sb.from('turnos_caja').select('*').eq('estado', 'abierta').order('id', { ascending: false }).limit(1).maybeSingle();
+        return data || null;
+    },
+
+    async abrirTurno(montoInicial, usuarioId) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const activo = await this.obtenerTurnoActivo();
+        if (activo) return { success: false, error: 'Ya existe un turno de caja abierto' };
+
+        const { data, error } = await sb.from('turnos_caja').insert({
+            usuario_id: usuarioId,
+            monto_inicial: parseFloat(montoInicial || 0),
+            estado: 'abierta'
+        }).select().single();
+
+        if (error) return { success: false, error: error.message };
+        return { success: true, turno: data };
+    },
+
+    async cerrarTurno(turnoId, montoDeclarado) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        // Calcular ventas del turno
+        const { data: pedidos } = await sb.from('pedidos').select('pago_efectivo, pago_tarjeta, pago_transferencia').eq('turno_id', turnoId).eq('estado', 'pagado');
+        let totalEf = 0, totalTar = 0, totalTrf = 0;
+        (pedidos || []).forEach(p => {
+            totalEf += parseFloat(p.pago_efectivo || 0);
+            totalTar += parseFloat(p.pago_tarjeta || 0);
+            totalTrf += parseFloat(p.pago_transferencia || 0);
+        });
+
+        const { data: gastos } = await sb.from('gastos_caja').select('monto').eq('turno_id', turnoId);
+        let totalGastos = 0;
+        (gastos || []).forEach(g => { totalGastos += parseFloat(g.monto || 0); });
+
+        const { data: turno } = await sb.from('turnos_caja').select('monto_inicial').eq('id', turnoId).single();
+        const montoInicial = parseFloat(turno?.monto_inicial || 0);
+        const montoEsperado = montoInicial + totalEf - totalGastos;
+        const diferencia = parseFloat(montoDeclarado) - montoEsperado;
+
+        const { error } = await sb.from('turnos_caja').update({
+            fecha_cierre: new Date().toISOString(),
+            ventas_efectivo: totalEf,
+            ventas_tarjeta: totalTar,
+            ventas_transferencia: totalTrf,
+            total_gastos: totalGastos,
+            monto_declarado: parseFloat(montoDeclarado),
+            diferencia: diferencia,
+            estado: 'cerrada'
+        }).eq('id', turnoId);
+
+        if (error) return { success: false, error: error.message };
+        return { success: true, diferencia, totalEf, totalTar, totalTrf, totalGastos, montoEsperado };
+    },
+
+    async registrarGasto(monto, descripcion, turnoId) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const { error } = await sb.from('gastos_caja').insert({
+            turno_id: turnoId,
+            monto: parseFloat(monto),
+            descripcion: descripcion.trim()
+        });
+
+        if (error) return { success: false, error: error.message };
+        return { success: true };
+    },
+
+    async registrarPagoPedido(pedidoId, datosPago) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        const turno = await this.obtenerTurnoActivo();
+
+        const payload = {
+            estado: 'pagado',
+            metodo_pago: datosPago.metodo_pago || 'efectivo',
+            pago_efectivo: parseFloat(datosPago.pago_efectivo || 0),
+            pago_tarjeta: parseFloat(datosPago.pago_tarjeta || 0),
+            pago_transferencia: parseFloat(datosPago.pago_transferencia || 0),
+            turno_id: turno ? turno.id : null,
+            actualizado_en: new Date().toISOString()
+        };
+
+        const { error } = await sb.from('pedidos').update(payload).eq('id', pedidoId);
+        if (error) return { success: false, error: error.message };
+
+        // Liberar mesa si aplica
+        const { data: ped } = await sb.from('pedidos').select('mesa_id').eq('id', pedidoId).single();
+        if (ped && ped.mesa_id) {
+            await sb.from('mesas').update({ estado: 'disponible' }).eq('id', ped.mesa_id);
+        }
+
+        return { success: true };
+    },
+
+    // -------------------------------------------------------------
+    // 6. INVENTARIO, COMPRAS Y KARDEX
+    // -------------------------------------------------------------
+    async guardarFacturaCompra(compraData) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        // 1. Intentar RPC
+        try {
+            const { data, error } = await sb.rpc('guardar_factura_compra', { p_compra: compraData });
+            if (!error && data && data.success) return data;
+        } catch (e) {
+            console.warn('[DB] Fallback guardarFacturaCompra:', e);
+        }
+
+        // 2. Fallback cliente
+        try {
+            let total = 0;
+            compraData.items.forEach(it => {
+                total += parseInt(it.cantidad) * parseFloat(it.costo_unitario);
+            });
+
+            const { data: compra, error: errC } = await sb.from('compras').insert({
+                numero_factura: compraData.numero_factura || null,
+                proveedor: compraData.proveedor || null,
+                usuario_id: compraData.usuario_id || null,
+                fecha_compra: compraData.fecha_compra || new Date().toISOString().split('T')[0],
+                total: total,
+                notas: compraData.notas || null
+            }).select().single();
+
+            if (errC || !compra) throw new Error(errC ? errC.message : 'Error creando factura');
+
+            for (const item of compraData.items) {
+                const prodId = parseInt(item.producto_id);
+                const cant = parseInt(item.cantidad);
+                const costo = parseFloat(item.costo_unitario);
+
+                await sb.from('compra_detalles').insert({
+                    compra_id: compra.id,
+                    producto_id: prodId,
+                    cantidad: cant,
+                    costo_unitario: costo,
+                    subtotal: cant * costo
+                });
+
+                const { data: prod } = await sb.from('productos').select('stock_actual').eq('id', prodId).single();
+                const stockAnt = prod ? prod.stock_actual : 0;
+                const nuevoStock = stockAnt + cant;
+
+                await sb.from('productos').update({
+                    stock_actual: nuevoStock,
+                    costo_unitario: costo,
+                    es_inventariable: true,
+                    estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                }).eq('id', prodId);
+
+                await sb.from('movimientos_inventario').insert({
+                    producto_id: prodId,
+                    tipo: 'entrada_compra',
+                    cantidad: cant,
+                    stock_anterior: stockAnt,
+                    stock_nuevo: nuevoStock,
+                    referencia_id: compra.id,
+                    usuario_id: compraData.usuario_id || null,
+                    motivo: `Compra #${compra.id} ${compraData.numero_factura ? '(Fact. ' + compraData.numero_factura + ')' : ''}`
+                });
+            }
+
+            return { success: true, compra_id: compra.id, total, message: '¡Factura guardada con éxito!' };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    },
+
+    async ajustarStock(productoId, nuevoStock, motivo, usuarioId = null) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const { data, error } = await sb.rpc('ajustar_stock', {
+                p_producto_id: productoId,
+                p_nuevo_stock: nuevoStock,
+                p_motivo: motivo,
+                p_usuario_id: usuarioId
+            });
+            if (!error && data && data.success) return data;
+        } catch (e) {
+            console.warn('[DB] Fallback ajustarStock:', e);
+        }
+
+        const { data: prod } = await sb.from('productos').select('stock_actual').eq('id', productoId).single();
+        const stockAnt = prod ? prod.stock_actual : 0;
+
+        await sb.from('productos').update({
+            stock_actual: nuevoStock,
+            es_inventariable: true,
+            estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+        }).eq('id', productoId);
+
+        await sb.from('movimientos_inventario').insert({
+            producto_id: productoId,
+            tipo: 'ajuste_manual',
+            cantidad: Math.abs(nuevoStock - stockAnt),
+            stock_anterior: stockAnt,
+            stock_nuevo: nuevoStock,
+            referencia_id: null,
+            usuario_id: usuarioId,
+            motivo: motivo
+        });
+
+        return { success: true, nuevo_stock: nuevoStock, message: 'Stock ajustado correctamente' };
+    },
+
+    async obtenerKardex(productoId = 0, tipo = '', limit = 100) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        let query = sb
+            .from('movimientos_inventario')
+            .select(`
+                *,
+                productos ( id, nombre ),
+                usuarios ( id, nombre )
+            `)
+            .order('id', { ascending: false })
+            .limit(limit);
+
+        if (productoId > 0) query = query.eq('producto_id', productoId);
+        if (tipo) query = query.eq('tipo', tipo);
+
+        const { data, error } = await query;
+        if (error) { console.error('Error kardex:', error); return []; }
+        return data || [];
+    },
+
+    async obtenerCompras(limit = 50) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        const { data, error } = await sb
+            .from('compras')
+            .select(`
+                *,
+                usuarios ( id, nombre ),
+                compra_detalles (
+                    id, cantidad, costo_unitario, subtotal,
+                    productos ( id, nombre )
+                )
+            `)
+            .order('id', { ascending: false })
+            .limit(limit);
+
+        return error ? [] : (data || []);
+    },
+
+    // -------------------------------------------------------------
+    // 7. REPORTES Y VENTAS
+    // -------------------------------------------------------------
+    async obtenerVentas(fechaInicio, fechaFin) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        let query = sb
+            .from('pedidos')
+            .select(`
+                *,
+                mesas ( numero ),
+                pedido_detalles (
+                    cantidad, subtotal,
+                    productos ( nombre )
+                )
+            `)
+            .eq('estado', 'pagado')
+            .order('id', { ascending: false });
+
+        if (fechaInicio) query = query.gte('creado_en', fechaInicio + 'T00:00:00');
+        if (fechaFin) query = query.lte('creado_en', fechaFin + 'T23:59:59');
+
+        const { data, error } = await query;
+        return error ? [] : (data || []);
+    },
+
+    async obtenerTurnosHistorial(limit = 30) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        const { data, error } = await sb
+            .from('turnos_caja')
+            .select(`
+                *,
+                usuarios ( nombre )
+            `)
+            .order('id', { ascending: false })
+            .limit(limit);
+
+        return error ? [] : (data || []);
+    }
+};
+
+window.DB = DB;

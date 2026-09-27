@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comanda de Cocina - POS Restaurante</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
+        body { background: #f1f5f9; padding: 20px; display: flex; justify-content: center; }
+        .ticket {
+            width: 80mm;
+            background: #ffffff;
+            padding: 12px;
+            font-size: 13px;
+            color: #000000;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .text-center { text-align: center; }
+        .fw-bold { font-weight: bold; }
+        .border-top { border-top: 2px dashed #000; margin-top: 8px; padding-top: 8px; }
+        .border-bottom { border-bottom: 2px dashed #000; margin-bottom: 8px; padding-bottom: 8px; }
+        .table-items { width: 100%; border-collapse: collapse; margin: 8px 0; }
+        .table-items td { padding: 4px 0; font-size: 13px; }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .ticket { box-shadow: none; width: 100%; padding: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ticket">
+        <div class="text-center border-bottom">
+            <h2 class="fw-bold" id="comandaHeaderDestino">*** COCINA ***</h2>
+            <div style="font-size: 18px; font-weight: bold;" id="comandaIdDisplay">ORDEN #--</div>
+            <div id="comandaFecha" style="font-size: 11px;">--/--/---- --:--</div>
+        </div>
+
+        <div class="border-bottom" id="comandaDatosCliente" style="font-size: 12px;">
+            <div><b>Cliente:</b> <span id="comandaCliente">General</span></div>
+            <div id="comandaExtraInfo"></div>
+        </div>
+
+        <table class="table-items">
+            <tbody id="comandaItemsBody"></tbody>
+        </table>
+
+        <div id="comandaNotasContainer" class="border-top" style="display: none; font-size: 12px;">
+            <b>NOTAS DE COCINA:</b>
+            <p id="comandaNotasTexto" style="font-style: italic;"></p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="js/supabaseClient.js"></script>
+    <script src="js/db.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id = urlParams.get('id');
+            if (!id) return;
+
+            const p = await DB.obtenerPedidoPorId(id);
+            if (!p) return;
+
+            document.getElementById('comandaIdDisplay').textContent = 'ORDEN #' + p.id;
+            document.getElementById('comandaFecha').textContent = new Date(p.creado_en).toLocaleString();
+            document.getElementById('comandaCliente').textContent = p.cliente_nombre || 'General';
+
+            const headerDest = document.getElementById('comandaHeaderDestino');
+            const extra = document.getElementById('comandaExtraInfo');
+
+            if (p.tipo_pedido === 'mesa') {
+                headerDest.textContent = '*** ' + (p.mesas?.numero || 'SALÓN').toUpperCase() + ' ***';
+            } else if (p.tipo_pedido === 'llevar') {
+                headerDest.textContent = '*** PARA LLEVAR ***';
+                if (p.telefono_cliente) extra.innerHTML = '<b>Tel:</b> ' + p.telefono_cliente;
+            } else if (p.tipo_pedido === 'domicilio') {
+                headerDest.textContent = '*** A DOMICILIO ***';
+                let extraHtml = '';
+                if (p.direccion_entrega) extraHtml += '<div><b>Dir:</b> ' + p.direccion_entrega + '</div>';
+                if (p.telefono_cliente) extraHtml += '<div><b>Tel:</b> ' + p.telefono_cliente + '</div>';
+                extra.innerHTML = extraHtml;
+            }
+
+            let html = '';
+            (p.pedido_detalles || []).forEach(d => {
+                html += `
+                    <tr>
+                        <td style="vertical-align: top; width: 30px;"><b>[${d.cantidad}]</b></td>
+                        <td>
+                            <b>${d.productos?.nombre || 'Producto'}</b>
+                            ${d.sabores ? `<br><small>&bull; Sabores: ${d.sabores}</small>` : ''}
+                            ${d.notas ? `<br><small>&bull; Nota: ${d.notas}</small>` : ''}
+                        </td>
+                    </tr>
+                `;
+            });
+            document.getElementById('comandaItemsBody').innerHTML = html;
+
+            if (p.notas) {
+                document.getElementById('comandaNotasContainer').style.display = 'block';
+                document.getElementById('comandaNotasTexto').textContent = p.notas;
+            }
+
+            setTimeout(() => { window.print(); }, 400);
+        });
+    </script>
+</body>
+</html>

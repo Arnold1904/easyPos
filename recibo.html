@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recibo de Venta - POS Restaurante</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
+        body { background: #f1f5f9; padding: 20px; display: flex; justify-content: center; }
+        .ticket {
+            width: 80mm;
+            background: #ffffff;
+            padding: 12px;
+            font-size: 12px;
+            color: #000000;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .text-center { text-align: center; }
+        .text-end { text-align: right; }
+        .fw-bold { font-weight: bold; }
+        .border-top { border-top: 1px dashed #000; margin-top: 6px; padding-top: 6px; }
+        .border-bottom { border-bottom: 1px dashed #000; margin-bottom: 6px; padding-bottom: 6px; }
+        .table-items { width: 100%; border-collapse: collapse; margin: 6px 0; }
+        .table-items th, .table-items td { padding: 3px 0; font-size: 11px; }
+        .btn-print { margin-bottom: 15px; padding: 8px 16px; background: #000; color: #fff; border: none; cursor: pointer; border-radius: 4px; }
+        @media print {
+            body { background: #fff; padding: 0; }
+            .ticket { box-shadow: none; width: 100%; padding: 0; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="text-center no-print" style="position: fixed; top: 10px;">
+        <button class="btn-print" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir Recibo</button>
+    </div>
+
+    <div class="ticket" id="ticketContent">
+        <div class="text-center border-bottom">
+            <h3 class="fw-bold" id="rcbNombreRestaurante">PosRestaurante</h3>
+            <div id="rcbNit">NIT: 900.123.456-7</div>
+            <div id="rcbDireccion">Calle Principal #123</div>
+            <div id="rcbTelefono">Tel: 3001234567</div>
+        </div>
+
+        <div class="border-bottom" style="font-size: 11px;">
+            <div><b>Recibo de Venta:</b> <span id="rcbPedidoId">#--</span></div>
+            <div><b>Fecha:</b> <span id="rcbFecha">--/--/----</span></div>
+            <div><b>Destino:</b> <span id="rcbDestino">Salón</span></div>
+            <div><b>Cliente:</b> <span id="rcbCliente">General</span></div>
+        </div>
+
+        <table class="table-items">
+            <thead>
+                <tr class="border-bottom">
+                    <th style="text-align: left;">Cant/Prod</th>
+                    <th class="text-end">Precio</th>
+                    <th class="text-end">Total</th>
+                </tr>
+            </thead>
+            <tbody id="rcbItemsBody"></tbody>
+        </table>
+
+        <div class="border-top">
+            <div style="display: flex; justify-content: space-between;">
+                <span>Subtotal:</span>
+                <span id="rcbSubtotal">$ 0</span>
+            </div>
+            <div style="display: flex; justify-content: space-between;" class="fw-bold">
+                <span style="font-size: 14px;">TOTAL:</span>
+                <span style="font-size: 14px;" id="rcbTotal">$ 0</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 10px; margin-top: 4px;">
+                <span>Método de Pago:</span>
+                <span id="rcbMetodo">Efectivo</span>
+            </div>
+        </div>
+
+        <div class="text-center border-top" style="font-size: 10px; margin-top: 10px;">
+            <p id="rcbPie">¡Gracias por su visita! Vuelva pronto.</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="js/supabaseClient.js"></script>
+    <script src="js/db.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id = urlParams.get('id');
+            if (!id) return;
+
+            const conf = await DB.obtenerConfiguracion();
+            if (conf) {
+                document.getElementById('rcbNombreRestaurante').textContent = conf.nombre_restaurante || 'PosRestaurante';
+                document.getElementById('rcbNit').textContent = 'NIT: ' + (conf.nit || '');
+                document.getElementById('rcbDireccion').textContent = conf.direccion || '';
+                document.getElementById('rcbTelefono').textContent = 'Tel: ' + (conf.telefono || '');
+                document.getElementById('rcbPie').textContent = conf.pie_factura || '¡Gracias por su compra!';
+            }
+
+            const p = await DB.obtenerPedidoPorId(id);
+            if (!p) return;
+
+            document.getElementById('rcbPedidoId').textContent = '#' + p.id;
+            document.getElementById('rcbFecha').textContent = new Date(p.creado_en).toLocaleString();
+            document.getElementById('rcbCliente').textContent = p.cliente_nombre || 'General';
+
+            let dest = 'Salón - ' + (p.mesas?.numero || 'Mesa');
+            if (p.tipo_pedido === 'llevar') dest = 'Para Llevar';
+            if (p.tipo_pedido === 'domicilio') dest = 'Domicilio (' + (p.direccion_entrega || '') + ')';
+            document.getElementById('rcbDestino').textContent = dest;
+
+            let html = '';
+            (p.pedido_detalles || []).forEach(d => {
+                html += `
+                    <tr>
+                        <td>
+                            <b>${d.cantidad}x</b> ${d.productos?.nombre || 'Ítem'}
+                            ${d.sabores ? `<br><small style="color: #444;">${d.sabores}</small>` : ''}
+                        </td>
+                        <td class="text-end">$ ${parseFloat(d.precio_unitario).toLocaleString()}</td>
+                        <td class="text-end">$ ${parseFloat(d.subtotal).toLocaleString()}</td>
+                    </tr>
+                `;
+            });
+            document.getElementById('rcbItemsBody').innerHTML = html;
+
+            document.getElementById('rcbSubtotal').textContent = '$ ' + parseFloat(p.subtotal).toLocaleString();
+            document.getElementById('rcbTotal').textContent = '$ ' + parseFloat(p.total).toLocaleString();
+            document.getElementById('rcbMetodo').textContent = (p.metodo_pago || 'Efectivo').toUpperCase();
+
+            // Auto imprimir
+            setTimeout(() => { window.print(); }, 500);
+        });
+    </script>
+</body>
+</html>

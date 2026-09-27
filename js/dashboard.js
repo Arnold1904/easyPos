@@ -1,0 +1,157 @@
+/**
+ * DASHBOARD CONTROLLER (dashboard.js)
+ * Carga métricas, gráficos de ventas y accesos directos
+ */
+
+document.addEventListener('DOMContentLoaded', async () => {
+    // 1. Proteger vista (Solo Admin)
+    if (!Auth.protegerVista(['admin'])) return;
+
+    // 2. Renderizar navegación
+    UI.renderSidebar('dashboard');
+    document.getElementById('paginaTituloDisplay').textContent = 'Panel de Control Principal';
+
+    // 3. Cargar datos
+    await cargarMetricasDashboard();
+});
+
+async function cargarMetricasDashboard() {
+    const sb = window.getSupabase();
+    const hoyStr = new Date().toISOString().split('T')[0];
+
+    let totalVentas = 0;
+    let pedidosCocinaCount = 0;
+    let mesasOcupadas = 0;
+    let totalMesas = 0;
+    let stockBajoCount = 0;
+    let ventasEfectivo = 0, ventasTarjeta = 0, ventasTrf = 0;
+
+    if (sb) {
+        // Ventas de hoy
+        const { data: pedidosHoy } = await sb
+            .from('pedidos')
+            .select('total, estado, metodo_pago, pago_efectivo, pago_tarjeta, pago_transferencia')
+            .gte('creado_en', hoyStr + 'T00:00:00');
+
+        (pedidosHoy || []).forEach(p => {
+            if (p.estado === 'pagado') {
+                totalVentas += parseFloat(p.total || 0);
+                ventasEfectivo += parseFloat(p.pago_efectivo || 0);
+                ventasTarjeta += parseFloat(p.pago_tarjeta || 0);
+                ventasTrf += parseFloat(p.pago_transferencia || 0);
+            }
+            if (['abierto', 'en_preparacion'].includes(p.estado)) {
+                pedidosCocinaCount++;
+            }
+        });
+
+        // Mesas
+        const { data: mesas } = await sb.from('mesas').select('estado').eq('activo', true);
+        if (mesas) {
+            totalMesas = mesas.length;
+            mesasOcupadas = mesas.filter(m => m.estado === 'ocupada').length;
+        }
+
+        // Productos inventariables
+        const { data: prods } = await sb
+            .from('productos')
+            .select('stock_actual, stock_minimo')
+            .eq('es_inventariable', true)
+            .eq('activo', true);
+
+        if (prods) {
+            stockBajoCount = prods.filter(p => p.stock_actual <= p.stock_minimo).length;
+        }
+    } else {
+        // Datos de muestra
+        totalVentas = 345000;
+        pedidosCocinaCount = 3;
+        totalMesas = 6;
+        mesasOcupadas = 2;
+        stockBajoCount = 1;
+        ventasEfectivo = 200000;
+        ventasTarjeta = 100000;
+        ventasTrf = 45000;
+    }
+
+    // Actualizar KPIs en DOM
+    document.getElementById('kpiVentasHoy').textContent = `${MONEDA} ${numberFormat(totalVentas)}`;
+    document.getElementById('kpiMesasOcupadas').textContent = `${mesasOcupadas} / ${totalMesas}`;
+    document.getElementById('kpiPedidosCocina').textContent = pedidosCocinaCount;
+    document.getElementById('kpiStockBajo').textContent = stockBajoCount;
+
+    // Renderizar gráfico con Chart.js
+    renderGraficoVentas(ventasEfectivo, ventasTarjeta, ventasTrf);
+
+    // Cargar tabla de pedidos recientes
+    await cargarPedidosRecientes();
+}
+
+function renderGraficoVentas(efectivo, tarjeta, transferencia) {
+    const ctx = document.getElementById('chartMetodosPago');
+    if (!ctx || !window.Chart) return;
+
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Efectivo', 'Tarjeta', 'Transferencia'],
+            datasets: [{
+                data: [efectivo, tarjeta, transferencia],
+                backgroundColor: ['#10b981', '#3b82f6', '#8b5cf6'],
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' }
+            }
+        }
+    });
+}
+
+async function cargarPedidosRecientes() {
+    const tbody = document.getElementById('tablaPedidosRecientesBody');
+    if (!tbody) return;
+
+    const pedidos = await DB.obtenerPedidosActivos();
+
+    if (pedidos.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No hay pedidos activos en este momento</td></tr>';
+        return;
+    }
+
+    let html = '';
+    pedidos.slice(0, 6).forEach(p => {
+        let badgeTipo = '';
+        if (p.tipo_pedido === 'mesa') {
+            badgeTipo = `<span class="badge bg-secondary-subtle text-secondary border"><i class="fa-solid fa-chair me-1"></i>${p.mesas?.numero || 'Mesa'}</span>`;
+        } else if (p.tipo_pedido === 'llevar') {
+            badgeTipo = `<span class="badge bg-warning-subtle text-warning-emphasis border"><i class="fa-solid fa-bag-shopping me-1"></i>Llevar</span>`;
+        } else {
+            badgeTipo = `<span class="badge bg-info-subtle text-info-emphasis border"><i class="fa-solid fa-motorcycle me-1"></i>Domicilio</span>`;
+        }
+
+        let badgeEstado = '';
+        if (p.estado === 'en_preparacion') {
+            badgeEstado = '<span class="badge bg-warning text-dark"><i class="fa-solid fa-fire-burner me-1"></i>Cocina</span>';
+        } else if (p.estado === 'servido') {
+            badgeEstado = '<span class="badge bg-success"><i class="fa-solid fa-check me-1"></i>Listo</span>';
+        } else {
+            badgeEstado = '<span class="badge bg-light text-dark border">Abierto</span>';
+        }
+
+        html += `
+            <tr>
+                <td><strong>#${p.id}</strong></td>
+                <td>${badgeTipo}</td>
+                <td>${escapeHtml(p.cliente_nombre || 'General')}</td>
+                <td><strong>${MONEDA} ${numberFormat(p.total)}</strong></td>
+                <td>${badgeEstado}</td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+}
