@@ -166,6 +166,109 @@ const DB = {
         return error ? [] : (data || []);
     },
 
+    async obtenerCategoriasConConteo() {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+        const { data: cats, error: errC } = await sb.from('categorias').select('*').eq('activo', true).order('nombre');
+        if (errC || !cats) return [];
+
+        const { data: prods } = await sb.from('productos').select('categoria_id').eq('activo', true).is('deleted_at', null);
+        const conteos = {};
+        (prods || []).forEach(p => {
+            if (p.categoria_id) {
+                conteos[p.categoria_id] = (conteos[p.categoria_id] || 0) + 1;
+            }
+        });
+
+        return cats.map(c => ({
+            ...c,
+            total_productos: conteos[c.id] || 0
+        }));
+    },
+
+    async crearCategoria(datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const nombre = (datos.nombre || '').trim();
+            if (!nombre) return { success: false, error: 'El nombre de la categoría es requerido' };
+
+            const { data: existente } = await sb.from('categorias').select('id, activo').ilike('nombre', nombre).maybeSingle();
+            if (existente) {
+                if (existente.activo) {
+                    return { success: false, error: `Ya existe una categoría llamada "${nombre}"` };
+                } else {
+                    const { data: reactivada } = await sb.from('categorias').update({ activo: true, icono: datos.icono || 'fa-utensils' }).eq('id', existente.id).select().single();
+                    return { success: true, id: existente.id, categoria: reactivada || { id: existente.id, nombre, icono: datos.icono || 'fa-utensils' } };
+                }
+            }
+
+            const { data, error } = await sb.from('categorias').insert({
+                nombre: nombre,
+                icono: datos.icono || 'fa-utensils',
+                activo: true
+            }).select().single();
+
+            if (error) throw error;
+            return { success: true, categoria: data };
+        } catch (err) {
+            console.error('[DB Crear Categoria]', err);
+            return { success: false, error: err.message || 'Error al crear la categoría' };
+        }
+    },
+
+    async actualizarCategoria(id, datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const nombre = (datos.nombre || '').trim();
+            if (!nombre) return { success: false, error: 'El nombre de la categoría es requerido' };
+
+            const updateData = {
+                nombre: nombre,
+                icono: datos.icono || 'fa-utensils'
+            };
+
+            const { data, error } = await sb.from('categorias').update(updateData).eq('id', id).select().single();
+            if (error) throw error;
+            return { success: true, categoria: data };
+        } catch (err) {
+            console.error('[DB Actualizar Categoria]', err);
+            return { success: false, error: err.message || 'Error al actualizar la categoría' };
+        }
+    },
+
+    async eliminarCategoria(id) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const { count } = await sb
+                .from('productos')
+                .select('*', { count: 'exact', head: true })
+                .eq('categoria_id', id)
+                .eq('activo', true)
+                .is('deleted_at', null);
+
+            if (count && count > 0) {
+                return {
+                    success: false,
+                    error: `No se puede eliminar la categoría porque tiene ${count} producto(s) asignados. Por favor reasigna o elimina los productos antes de continuar.`
+                };
+            }
+
+            const { error } = await sb.from('categorias').update({ activo: false }).eq('id', id);
+            if (error) throw error;
+
+            return { success: true };
+        } catch (err) {
+            console.error('[DB Eliminar Categoria]', err);
+            return { success: false, error: err.message || 'Error al eliminar la categoría' };
+        }
+    },
+
     async obtenerProductos() {
         const sb = window.getSupabase();
         if (!sb) return [];
@@ -201,6 +304,7 @@ const DB = {
             nombre: producto.nombre,
             descripcion: producto.descripcion,
             precio: parseFloat(producto.precio || 0),
+            imagen: producto.imagen || null,
             estado: producto.estado || 'disponible',
             es_inventariable: !!producto.es_inventariable,
             costo_unitario: parseFloat(producto.costo_unitario || 0),

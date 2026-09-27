@@ -35,12 +35,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (topbarActions) {
         if (Auth.esAdmin()) {
             topbarActions.innerHTML = `
-                <button type="button" class="btn btn-sm text-white px-3 py-1 fw-semibold d-flex align-items-center gap-1 shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="abrirModalRegistrarProducto()">
-                    <i class="fa-solid fa-plus"></i> Registrar Producto
+                <button type="button" class="btn btn-sm text-white px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 shadow-sm" style="background-color: #6366f1; border: none; border-radius: 8px;" onclick="abrirModalCrearCategoria()" title="Crear nueva categoría">
+                    <i class="fa-solid fa-layer-group"></i> <span>+ Categoría</span>
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary px-3 py-1 fw-semibold d-flex align-items-center gap-1 shadow-sm bg-white" onclick="abrirModalGestionProductos()" style="border-radius: 8px;">
-                    <i class="fa-solid fa-pen-to-square"></i> Editar Productos
+                <button type="button" class="btn btn-sm text-white px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="abrirModalRegistrarProducto()" title="Registrar nuevo producto">
+                    <i class="fa-solid fa-plus"></i> <span>+ Producto</span>
                 </button>
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 shadow-sm bg-white dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 8px;">
+                        <i class="fa-solid fa-sliders"></i> <span>Catálogo</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
+                        <li>
+                            <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" onclick="abrirModalGestionCategorias()">
+                                <i class="fa-solid fa-layer-group text-primary"></i>
+                                <span>Gestionar Categorías</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" onclick="abrirModalGestionProductos()">
+                                <i class="fa-solid fa-boxes-stacked text-success"></i>
+                                <span>Gestionar Productos</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             `;
         } else {
             topbarActions.innerHTML = '';
@@ -63,20 +82,41 @@ document.addEventListener('DOMContentLoaded', async () => {
 // -----------------------------------------------------------------
 // CARGA DE DATOS INICIALES
 // -----------------------------------------------------------------
-async function cargarDatosIniciales() {
+async function cargarDatosIniciales(nuevaCategoriaId = null) {
     try {
         categoriasData = await DB.obtenerCategorias();
         catalogoProductos = await DB.obtenerProductos();
         mesasDisponibles = await DB.obtenerMesas();
 
+        // Validar si la categoría seleccionada sigue existiendo
+        if (categoriaActivaId !== 0 && !categoriasData.some(c => c.id === categoriaActivaId)) {
+            categoriaActivaId = 0;
+        }
+
         renderCategorias(categoriasData);
         aplicarFiltrosYRenderizar();
         poblarSelectMesas();
         renderComanda();
+
+        // Si el formulario de producto está en pantalla, actualizar el select de categorías
+        const selectProdCat = document.getElementById('prod_categoria_id');
+        if (selectProdCat) {
+            const idSeleccion = nuevaCategoriaId || parseInt(selectProdCat.value) || null;
+            poblarSelectCategoriasForm('prod_categoria_id', idSeleccion);
+        }
     } catch (e) {
         console.error('Error al cargar datos iniciales:', e);
     }
 }
+
+// Exponer recarga globalmente para el gestor de categorías
+window.cargarCategoriasYCatalogo = cargarDatosIniciales;
+
+// Escuchar evento personalizado de categorías actualizadas
+window.addEventListener('categoriaActualizada', async (e) => {
+    const nuevaId = e.detail?.categoria?.id || null;
+    await cargarDatosIniciales(nuevaId);
+});
 
 function poblarSelectMesas() {
     const select = document.getElementById('comandaMesaSelect');
@@ -122,13 +162,14 @@ function renderCategorias(cats) {
     if (!cont) return;
 
     let html = `
-        <button type="button" class="category-pill active" id="btnCatPill_0" onclick="seleccionarCategoriaPill(0)">
+        <button type="button" class="category-pill ${categoriaActivaId === 0 ? 'active' : ''}" id="btnCatPill_0" onclick="seleccionarCategoriaPill(0)">
             Todos
         </button>
     `;
     cats.forEach(c => {
+        const isSel = (categoriaActivaId === c.id) ? 'active' : '';
         html += `
-            <button type="button" class="category-pill" id="btnCatPill_${c.id}" onclick="seleccionarCategoriaPill(${c.id})">
+            <button type="button" class="category-pill ${isSel}" id="btnCatPill_${c.id}" onclick="seleccionarCategoriaPill(${c.id})">
                 <i class="fa-solid ${c.icono || 'fa-utensils'} me-1"></i>${escapeHtml(c.nombre)}
             </button>
         `;
@@ -244,7 +285,7 @@ function renderProductos(productos) {
             <div class="col-12 col-sm-6 col-md-4 col-xl-3">
                 <div class="prod-catalog-card ${isAgotado ? 'agotado' : ''}" onclick="${clickAction}">
                     <div class="prod-img-box-modern">
-                        ${p.imagen ? `<img src="${p.imagen}" alt="${escapeHtml(p.nombre)}" loading="lazy">` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
+                        ${p.imagen ? `<img src="${p.imagen}" alt="${escapeHtml(p.nombre)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none');"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50 d-none"></i>` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
                         <span class="position-absolute top-0 end-0 m-2 ${isAgotado ? 'badge-prod-agotado' : 'badge-prod-disp'} shadow-sm">
                             ${isAgotado ? 'Agotado' : 'Disponible'}
                         </span>
@@ -1081,7 +1122,7 @@ function renderTablaGestion(productos) {
         }
 
         const fotoHtml = p.imagen 
-            ? `<img src="${p.imagen}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;">`
+            ? `<img src="${p.imagen}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none');"><div class="rounded-3 bg-light d-none align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`
             : `<div class="rounded-3 bg-light d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`;
 
         html += `
