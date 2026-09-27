@@ -212,17 +212,49 @@ async function procesarPagoPedido() {
     if (res.success) {
         bootstrap.Modal.getInstance(document.getElementById('modalCobrarPedido'))?.hide();
 
+        // Guardar datos en sessionStorage para impresión térmica instantánea (0ms)
+        const reciboData = {
+            id: pedidoCobroActual.id,
+            tipo_pedido: pedidoCobroActual.tipo_pedido,
+            mesa_numero: pedidoCobroActual.mesas?.numero || null,
+            cliente_nombre: pedidoCobroActual.cliente_nombre,
+            telefono_cliente: pedidoCobroActual.telefono_cliente,
+            direccion_entrega: pedidoCobroActual.direccion_entrega,
+            atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Cajero',
+            fecha_hora: new Date().toISOString(),
+            total: pedidoCobroActual.total,
+            subtotal: pedidoCobroActual.subtotal || pedidoCobroActual.total,
+            metodo_pago: metodo,
+            pago_efectivo: ef,
+            pago_tarjeta: tar,
+            pago_transferencia: trf,
+            items: (pedidoCobroActual.pedido_detalles || []).map(d => ({
+                cantidad: d.cantidad,
+                nombre: d.productos?.nombre || 'Producto',
+                precio_unitario: d.precio_unitario,
+                subtotal: d.subtotal,
+                sabores: d.sabores || ''
+            }))
+        };
+
+        try {
+            sessionStorage.setItem('recibo_pago_' + pedidoCobroActual.id, JSON.stringify(reciboData));
+        } catch (e) {
+            console.warn('[Recibo] Error guardando en sessionStorage:', e);
+        }
+
         Swal.fire({
             title: '¡Cobro Exitoso!',
             html: `Pedido #${pedidoCobroActual.id} saldado.<br><b>Monto: ${MONEDA} ${numberFormat(pedidoCobroActual.total)}</b>`,
             icon: 'success',
             showCancelButton: true,
-            confirmButtonColor: 'var(--pos-primary)',
-            confirmButtonText: 'Imprimir Recibo',
+            confirmButtonColor: '#10b981',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Recibo',
             cancelButtonText: 'Cerrar'
         }).then(r => {
             if (r.isConfirmed) {
-                window.open(`recibo.html?id=${pedidoCobroActual.id}`, '_blank', 'width=400,height=600');
+                window.open(`recibo.html?id=${pedidoCobroActual.id}&auto=true`, `recibo_${pedidoCobroActual.id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
             }
         });
 

@@ -86,7 +86,7 @@ async function cargarDatosIniciales(nuevaCategoriaId = null) {
     try {
         categoriasData = await DB.obtenerCategorias();
         catalogoProductos = await DB.obtenerProductos();
-        mesasDisponibles = await DB.obtenerMesas();
+        mesasDisponibles = await DB.obtenerMesasConPedidosActivos();
 
         // Validar si la categoría seleccionada sigue existiendo
         if (categoriaActivaId !== 0 && !categoriasData.some(c => c.id === categoriaActivaId)) {
@@ -125,13 +125,37 @@ function poblarSelectMesas() {
     let html = '<option value="">-- Seleccionar Mesa --</option>';
     mesasDisponibles.forEach(m => {
         const isSel = (comanda.mesaId === m.id) ? 'selected' : '';
-        html += `<option value="${m.id}" ${isSel}>Mesa ${escapeHtml(m.numero)} (${m.estado})</option>`;
+        const extraInfo = m.estado === 'ocupada' 
+            ? ` (Ocupada • Cuenta #${m.pedido_activo_id || 'activa'})` 
+            : (m.estado === 'reservada' ? ' (Reservada)' : ' (Disponible)');
+        html += `<option value="${m.id}" ${isSel}>${escapeHtml(m.numero)}${extraInfo}</option>`;
     });
     select.innerHTML = html;
 
+    actualizarAlertaMesaOcupada();
+
     select.addEventListener('change', (e) => {
         comanda.mesaId = e.target.value ? parseInt(e.target.value) : null;
+        actualizarAlertaMesaOcupada();
     });
+}
+
+function actualizarAlertaMesaOcupada() {
+    const banner = document.getElementById('bannerMesaOcupada');
+    const txt = document.getElementById('txtBannerMesaOcupada');
+    if (!banner) return;
+
+    if (comanda.tipoPedido === 'mesa' && comanda.mesaId) {
+        const mesa = mesasDisponibles.find(m => m.id === comanda.mesaId);
+        if (mesa && mesa.estado === 'ocupada' && mesa.pedido_activo_id) {
+            banner.classList.remove('d-none');
+            if (txt) {
+                txt.innerHTML = `Mesa con Cuenta Activa <b>#${mesa.pedido_activo_id}</b> (lleva ${mesa.pedido_activo_minutos || 0} min). Los nuevos platos se <b>anexarán automáticamente</b> a su cuenta acumulada actual (${MONEDA} ${numberFormat(mesa.pedido_activo_total || 0)}).`;
+            }
+            return;
+        }
+    }
+    banner.classList.add('d-none');
 }
 
 function cambiarTipoPedido(tipo) {
@@ -152,6 +176,8 @@ function cambiarTipoPedido(tipo) {
     if (secMesa) secMesa.style.display = (tipo === 'mesa') ? 'block' : 'none';
     if (secLlevar) secLlevar.style.display = (tipo === 'llevar') ? 'block' : 'none';
     if (secDom) secDom.style.display = (tipo === 'domicilio') ? 'block' : 'none';
+
+    actualizarAlertaMesaOcupada();
 }
 
 // -----------------------------------------------------------------
@@ -285,7 +311,7 @@ function renderProductos(productos) {
             <div class="col-12 col-sm-6 col-md-4 col-xl-3">
                 <div class="prod-catalog-card ${isAgotado ? 'agotado' : ''}" onclick="${clickAction}">
                     <div class="prod-img-box-modern">
-                        ${p.imagen ? `<img src="${p.imagen}" alt="${escapeHtml(p.nombre)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none');"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50 d-none"></i>` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
+                        ${p.imagen ? `<img src="${escapeHtml(p.imagen)}" alt="${escapeHtml(p.nombre)}" loading="lazy" onerror="this.style.display='none'; const fb = this.parentElement.querySelector('.img-fallback-icon'); if (fb) fb.classList.remove('d-none');"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50 d-none img-fallback-icon"></i>` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
                         <span class="position-absolute top-0 end-0 m-2 ${isAgotado ? 'badge-prod-agotado' : 'badge-prod-disp'} shadow-sm">
                             ${isAgotado ? 'Agotado' : 'Disponible'}
                         </span>
@@ -627,17 +653,67 @@ async function enviarComandaACocina() {
     btn.innerHTML = '<i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina';
 
     if (res.success) {
+        const pedidoId = res.pedido_id;
+        const esAnexo = !!res.es_anexo;
+
+        // Preparar y cachear datos en sessionStorage para impresión instantánea (0ms de latencia)
+        const mesaNum = mesasDisponibles.find(m => m.id === comanda.mesaId)?.numero || null;
+        const printData = {
+            id: pedidoId,
+            es_anexo: esAnexo,
+            tipo_pedido: comanda.tipoPedido,
+            mesa_numero: mesaNum,
+            cliente_nombre: comanda.clienteNombre,
+            telefono_cliente: comanda.telefonoCliente,
+            direccion_entrega: comanda.direccionEntrega,
+            atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Administrador General',
+            fecha_hora: new Date().toISOString(),
+            notas: comanda.notas,
+            items: comanda.items.map(i => {
+                const prod = catalogoProductos.find(p => p.id === i.productoId);
+                return {
+                    cantidad: i.cantidad,
+                    nombre: prod?.nombre || 'Producto',
+                    sabores: Array.isArray(i.sabores) ? i.sabores.join(', ') : (i.sabores || ''),
+                    notas: i.notas || ''
+                };
+            })
+        };
+
+        try {
+            sessionStorage.setItem('comanda_imprimir_' + pedidoId, JSON.stringify(printData));
+        } catch (e) {
+            console.warn('[Impresión] No se pudo guardar comanda en sessionStorage:', e);
+        }
+
+        // ENVIAR A IMPRIMIR COMANDA DE COCINA INMEDIATAMENTE
+        abrirVentanaImpresionComanda(pedidoId, esAnexo);
+
         Swal.fire({
-            title: '¡Comanda Confirmada!',
-            html: `El pedido <b>#${res.pedido_id}</b> fue enviado a cocina exitosamente.<br><b>Total:</b> ${MONEDA} ${numberFormat(total)}`,
+            title: esAnexo ? '¡Platos Anexados con Éxito!' : '¡Comanda Enviada a Cocina!',
+            html: `
+                <p class="mb-2">La comanda para cocina de la <b>${mesaNum ? 'Mesa ' + escapeHtml(mesaNum) : 'orden'}</b> (#${pedidoId}) fue enviada a imprimir.</p>
+                <div class="p-2 bg-light rounded text-start small border mb-2">
+                    <div><b>Total de este envío:</b> ${MONEDA} ${numberFormat(total)}</div>
+                    ${esAnexo ? `<div class="text-primary fw-bold mt-1"><b>Total acumulado de la mesa:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>` : ''}
+                </div>
+            `,
             icon: 'success',
+            showDenyButton: true,
             showCancelButton: true,
             confirmButtonColor: '#10b981',
-            confirmButtonText: 'Ir a Mesas',
-            cancelButtonText: 'Continuar Comandando'
+            denyButtonColor: '#f59e0b',
+            cancelButtonColor: '#6366f1',
+            confirmButtonText: '<i class="fa-solid fa-chair me-1"></i> Ir a Mesas',
+            denyButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Precuenta',
+            cancelButtonText: '<i class="fa-solid fa-rotate me-1"></i> Re-imprimir Cocina'
         }).then(r => {
             if (r.isConfirmed) {
                 window.location.href = 'mesas.html';
+            } else if (r.isDenied) {
+                window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+            } else if (r.dismiss === Swal.DismissReason.cancel) {
+                abrirVentanaImpresionComanda(pedidoId, esAnexo);
             }
         });
 
@@ -648,11 +724,39 @@ async function enviarComandaACocina() {
         if (inputNotas) inputNotas.value = '';
         renderComanda();
 
-        // Refrescar inventario en pantalla
+        // Refrescar inventario y mesas en pantalla
         catalogoProductos = await DB.obtenerProductos();
+        mesasDisponibles = await DB.obtenerMesasConPedidosActivos();
+        poblarSelectMesas();
         aplicarFiltrosYRenderizar();
     } else {
         posAlert(res.error || 'Error al enviar la comanda');
+    }
+}
+
+function abrirVentanaImpresionComanda(pedidoId, esAnexo = false) {
+    const url = `imprimir_comanda.html?id=${pedidoId}&auto=true${esAnexo ? '&anexo=true' : ''}`;
+    
+    // Intento 1: Ventana emergente con dimensiones de ticket térmico
+    const printWin = window.open(url, `comanda_${pedidoId}_${Date.now()}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    
+    // Fallback: Si el navegador bloqueó la ventana emergente, imprimir mediante iframe invisible
+    if (!printWin || printWin.closed || typeof printWin.closed === 'undefined') {
+        let iframe = document.getElementById('comandaPrintSilentFrame');
+        if (!iframe) {
+            iframe = document.createElement('iframe');
+            iframe.id = 'comandaPrintSilentFrame';
+            iframe.style.position = 'fixed';
+            iframe.style.right = '100%';
+            iframe.style.bottom = '100%';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = 'none';
+            document.body.appendChild(iframe);
+        }
+        iframe.src = url;
+    } else {
+        printWin.focus();
     }
 }
 
@@ -1122,7 +1226,7 @@ function renderTablaGestion(productos) {
         }
 
         const fotoHtml = p.imagen 
-            ? `<img src="${p.imagen}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none');"><div class="rounded-3 bg-light d-none align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`
+            ? `<img src="${escapeHtml(p.imagen)}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.style.display='none'; const fb = this.parentElement.querySelector('.table-img-fallback'); if (fb) fb.classList.replace('d-none', 'd-flex');"><div class="table-img-fallback rounded-3 bg-light d-none align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`
             : `<div class="rounded-3 bg-light d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`;
 
         html += `

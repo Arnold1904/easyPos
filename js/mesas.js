@@ -93,7 +93,7 @@ async function cargarMesas(showLoading = true) {
         `;
     }
 
-    mesasData = await DB.obtenerMesas();
+    mesasData = await DB.obtenerMesasConPedidosActivos();
     actualizarContadoresMesas();
     renderCuadriculaMesas(mesasData);
     renderPlanoMesas(mesasData);
@@ -193,9 +193,19 @@ function renderCuadriculaMesas(mesas) {
                         <span>${m.capacidad || 4} pers.</span>
                     </div>
 
-                    <!-- Badge de Estado -->
+                    <!-- Badge de Estado y Consumo -->
                     <div>
                         <span class="badge ${badgeClass}">${badgeText}</span>
+                        ${esOcupada ? `
+                            <div class="mt-1 d-flex flex-column align-items-center">
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.68rem;" title="Tiempo transcurrido">
+                                    <i class="fa-regular fa-clock me-1"></i>Hace ${m.pedido_activo_minutos || 0} min
+                                </span>
+                                <span class="fw-bold text-dark mt-1" style="font-size: 0.88rem;" title="Consumo acumulado">
+                                    ${MONEDA} ${numberFormat(m.pedido_activo_total || 0)}
+                                </span>
+                            </div>
+                        ` : ''}
                     </div>
                 </div>
             </div>
@@ -240,11 +250,20 @@ function renderPlanoMesas(mesas) {
 
         const iconTipo = obtenerIconoTipoMesa(m.tipo);
 
-        item.innerHTML = `
-            <i class="fa-solid ${iconTipo} mb-1 fs-5"></i>
-            <strong class="d-block text-truncate w-100">${escapeHtml(m.numero)}</strong>
-            <small class="opacity-75" style="font-size: 0.7rem;">Cap: ${m.capacidad} | ${m.estado}</small>
-        `;
+        if (m.estado === 'ocupada') {
+            item.innerHTML = `
+                <i class="fa-solid ${iconTipo} mb-1 fs-5"></i>
+                <strong class="d-block text-truncate w-100">${escapeHtml(m.numero)}</strong>
+                <small class="d-block text-danger fw-bold" style="font-size: 0.68rem;"><i class="fa-regular fa-clock"></i> ${m.pedido_activo_minutos || 0}m</small>
+                <strong class="d-block text-dark" style="font-size: 0.75rem;">${MONEDA} ${numberFormat(m.pedido_activo_total || 0)}</strong>
+            `;
+        } else {
+            item.innerHTML = `
+                <i class="fa-solid ${iconTipo} mb-1 fs-5"></i>
+                <strong class="d-block text-truncate w-100">${escapeHtml(m.numero)}</strong>
+                <small class="opacity-75" style="font-size: 0.7rem;">Cap: ${m.capacidad} | ${m.estado}</small>
+            `;
+        }
 
         item.addEventListener('click', (e) => {
             if (item.classList.contains('was-dragged')) {
@@ -328,6 +347,33 @@ function abrirModalMesa(m) {
 
     document.getElementById('modalMesaSubtexto').textContent = `Capacidad: ${m.capacidad} personas | Formato: ${m.tipo.toUpperCase()}`;
 
+    // Resumen de Cuenta Activa si la mesa está ocupada
+    const boxCuenta = document.getElementById('modalMesaCuentaActivaBox');
+    const btnPrecuenta = document.getElementById('btnModalPrecuenta');
+
+    if (m.estado === 'ocupada' && m.pedido_activo_id) {
+        if (boxCuenta) {
+            boxCuenta.classList.remove('d-none');
+            const txtId = document.getElementById('txtModalCuentaId');
+            const txtTiempo = document.getElementById('txtModalCuentaTiempo');
+            const txtTotal = document.getElementById('txtModalCuentaTotal');
+
+            if (txtId) txtId.innerHTML = `<i class="fa-solid fa-receipt me-1 text-primary"></i> Cuenta Activa #${m.pedido_activo_id}`;
+            if (txtTiempo) txtTiempo.innerHTML = `<i class="fa-regular fa-clock me-1"></i> Hace ${m.pedido_activo_minutos || 0} min`;
+            if (txtTotal) txtTotal.textContent = `${MONEDA} ${numberFormat(m.pedido_activo_total || 0)}`;
+        }
+        if (btnPrecuenta) {
+            btnPrecuenta.classList.remove('d-none');
+            btnPrecuenta.classList.add('d-flex');
+        }
+    } else {
+        if (boxCuenta) boxCuenta.classList.add('d-none');
+        if (btnPrecuenta) {
+            btnPrecuenta.classList.add('d-none');
+            btnPrecuenta.classList.remove('d-flex');
+        }
+    }
+
     // 1. Botón Abrir / Ver Comanda (Admin, Mesero, Cajero)
     const btnComandar = document.getElementById('btnModalComandar');
     const txtComandar = document.getElementById('btnModalComandarTexto');
@@ -372,6 +418,17 @@ function abrirModalMesa(m) {
 
     const modal = new bootstrap.Modal(modalEl);
     modal.show();
+}
+
+function imprimirPrecuentaDesdeModal() {
+    if (!mesaSeleccionada || !mesaSeleccionada.pedido_activo_id) {
+        posAlert('Esta mesa no tiene una orden activa para generar la precuenta.');
+        return;
+    }
+
+    const pedidoId = mesaSeleccionada.pedido_activo_id;
+    const url = `imprimir_precuenta.html?id=${pedidoId}&auto=true`;
+    window.open(url, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
 async function alternarReservaDirecta(id) {

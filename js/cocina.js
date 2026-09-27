@@ -405,7 +405,7 @@ async function marcarComandaDespachada(pedidoId) {
 }
 
 function imprimirComandaCocina(id) {
-    window.open(`imprimir_comanda.html?id=${id}`, '_blank', 'width=400,height=600');
+    window.open(`imprimir_comanda.html?id=${id}&auto=true`, `print_comanda_${id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
 // ==========================================

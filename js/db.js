@@ -44,6 +44,85 @@ const DB = {
         return data || [];
     },
 
+    async obtenerMesasConPedidosActivos() {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        const { data: mesas, error: errM } = await sb.from('mesas').select('*').eq('activo', true).order('id', { ascending: true });
+        if (errM || !mesas) return [];
+
+        // Obtener pedidos activos para las mesas (en preparación o servidos)
+        const { data: pedidosActivos } = await sb
+            .from('pedidos')
+            .select(`
+                id, mesa_id, cliente_nombre, creado_en, total, estado, notas,
+                usuarios ( id, nombre ),
+                pedido_detalles (
+                    id, cantidad, precio_unitario, subtotal, sabores, notas,
+                    productos ( id, nombre )
+                )
+            `)
+            .eq('tipo_pedido', 'mesa')
+            .in('estado', ['abierto', 'en_preparacion', 'servido']);
+
+        const pedidosPorMesa = {};
+        if (pedidosActivos) {
+            pedidosActivos.forEach(p => {
+                if (p.mesa_id) {
+                    pedidosPorMesa[p.mesa_id] = p;
+                }
+            });
+        }
+
+        const ahora = Date.now();
+        return mesas.map(m => {
+            const ped = pedidosPorMesa[m.id] || null;
+            let minutosTranscurridos = 0;
+            if (ped && ped.creado_en) {
+                const creadoMs = new Date(ped.creado_en).getTime();
+                minutosTranscurridos = Math.max(0, Math.floor((ahora - creadoMs) / 60000));
+            }
+
+            return {
+                ...m,
+                pedido_activo: ped,
+                pedido_activo_id: ped ? ped.id : null,
+                pedido_activo_total: ped ? parseFloat(ped.total || 0) : 0,
+                pedido_activo_minutos: minutosTranscurridos,
+                pedido_activo_creado_en: ped ? ped.creado_en : null,
+                pedido_activo_items: ped ? (ped.pedido_detalles || []) : []
+            };
+        });
+    },
+
+    async obtenerPedidoActivoPorMesa(mesaId) {
+        const sb = window.getSupabase();
+        if (!sb || !mesaId) return null;
+
+        const { data, error } = await sb
+            .from('pedidos')
+            .select(`
+                id, mesa_id, cliente_nombre, telefono_cliente, direccion_entrega, total, estado, creado_en, notas,
+                usuarios ( id, nombre ),
+                pedido_detalles (
+                    id, cantidad, precio_unitario, subtotal, sabores, notas,
+                    productos ( id, nombre )
+                )
+            `)
+            .eq('tipo_pedido', 'mesa')
+            .eq('mesa_id', mesaId)
+            .in('estado', ['abierto', 'en_preparacion', 'servido'])
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if (error) {
+            console.error('[DB] Error obteniendo pedido activo por mesa:', error);
+            return null;
+        }
+        return data || null;
+    },
+
     async guardarPosicionesMesas(mesasCoord) {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
@@ -417,14 +496,119 @@ const DB = {
         }
     },
 
+    async anexarAComanda(pedidoId, nuevosItems, nuevoUsuarioId = null, nuevasNotas = '') {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            // 1. Obtener pedido actual
+            const { data: pedidoActual, error: errPed } = await sb
+                .from('pedidos')
+                .select('id, total, subtotal, notas, mesa_id')
+                .eq('id', pedidoId)
+                .single();
+
+            if (errPed || !pedidoActual) {
+                throw new Error('No se encontró el pedido activo para anexar');
+            }
+
+            let subtotalAnexo = 0;
+            const itemsDetalles = [];
+
+            // 2. Insertar nuevos renglones y descontar inventario
+            for (const item of (nuevosItems || [])) {
+                const prodId = item.producto_id || item.id;
+                const cant = Math.max(1, parseInt(item.cantidad || 1));
+                const prec = parseFloat(item.precio || 0);
+                const sub = cant * prec;
+                subtotalAnexo += sub;
+
+                const saboresVal = Array.isArray(item.sabores) ? item.sabores.join(', ') : (item.sabores || null);
+
+                const { data: det, error: errDet } = await sb.from('pedido_detalles').insert({
+                    pedido_id: pedidoId,
+                    producto_id: prodId,
+                    cantidad: cant,
+                    precio_unitario: prec,
+                    subtotal: sub,
+                    sabores: saboresVal,
+                    notas: item.notas || null
+                }).select().single();
+
+                if (errDet) throw errDet;
+                itemsDetalles.push(det);
+
+                // Descontar inventario si aplica
+                const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual, nombre').eq('id', prodId).single();
+                if (prod && prod.es_inventariable) {
+                    const nuevoStock = prod.stock_actual - cant;
+                    await sb.from('productos').update({
+                        stock_actual: nuevoStock,
+                        estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                    }).eq('id', prodId);
+
+                    await sb.from('movimientos_inventario').insert({
+                        producto_id: prodId,
+                        tipo: 'salida_venta',
+                        cantidad: cant,
+                        stock_anterior: prod.stock_actual,
+                        stock_nuevo: nuevoStock,
+                        referencia_id: pedidoId,
+                        usuario_id: nuevoUsuarioId,
+                        motivo: `Anexo de platos a Pedido #${pedidoId}`
+                    });
+                }
+            }
+
+            // 3. Actualizar total y notas en la cabecera del pedido
+            const nuevoTotal = parseFloat(pedidoActual.total || 0) + subtotalAnexo;
+            const notasCombinadas = nuevasNotas 
+                ? (pedidoActual.notas ? `${pedidoActual.notas} | ${nuevasNotas}` : nuevasNotas)
+                : pedidoActual.notas;
+
+            const { error: errUpd } = await sb.from('pedidos').update({
+                total: nuevoTotal,
+                subtotal: nuevoTotal,
+                notas: notasCombinadas,
+                estado: 'en_preparacion',
+                actualizado_en: new Date().toISOString()
+            }).eq('id', pedidoId);
+
+            if (errUpd) throw errUpd;
+
+            return {
+                success: true,
+                pedido_id: pedidoId,
+                total_anexo: subtotalAnexo,
+                nuevo_total: nuevoTotal,
+                es_anexo: true,
+                message: `¡Se anexaron los platos a la cuenta existente #${pedidoId}!`
+            };
+        } catch (err) {
+            console.error('[DB Anexar Comanda]', err);
+            return { success: false, error: err.message || 'Error al anexar platos a la comanda' };
+        }
+    },
+
     // -------------------------------------------------------------
-    // 4. COMANDAS Y PEDIDOS (TRANSACCIÓN ATÓMICA)
+    // 4. COMANDAS Y PEDIDOS (TRANSACCIÓN ATÓMICA O ANEXO)
     // -------------------------------------------------------------
     async crearPedido(datos) {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
 
-        // 1. Intentar llamar al RPC atómico de PostgreSQL
+        const tipo = datos.tipo_pedido || 'mesa';
+        const mesaId = (tipo === 'mesa') ? datos.mesa_id : null;
+
+        // Si la mesa ya tiene una comanda activa, anexar los nuevos ítems a la cuenta existente
+        if (tipo === 'mesa' && mesaId) {
+            const pedidoActivo = await this.obtenerPedidoActivoPorMesa(mesaId);
+            if (pedidoActivo) {
+                return await this.anexarAComanda(pedidoActivo.id, datos.items, datos.usuario_id, datos.notas);
+            }
+        }
+
+        // 1. Intentar llamar al RPC atómico de PostgreSQL si no es anexo
         try {
             const { data, error } = await sb.rpc('crear_pedido', { p_datos: datos });
             if (!error && data && data.success) {
@@ -439,8 +623,6 @@ const DB = {
 
         // 2. Fallback directo en cliente
         try {
-            const tipo = datos.tipo_pedido || 'mesa';
-            const mesaId = (tipo === 'mesa') ? datos.mesa_id : null;
 
             // Obtener turno activo
             const turno = await this.obtenerTurnoActivo();
@@ -602,6 +784,7 @@ const DB = {
             .select(`
                 *,
                 mesas ( id, numero ),
+                usuarios ( id, nombre ),
                 pedido_detalles (
                     id, cantidad, precio_unitario, subtotal, sabores, notas,
                     productos ( id, nombre )

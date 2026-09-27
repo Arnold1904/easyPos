@@ -5,107 +5,505 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Comanda de Cocina - POS Restaurante</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
-        body { background: #f1f5f9; padding: 20px; display: flex; justify-content: center; }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Courier New', Courier, monospace;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        body {
+            background-color: #e2e8f0;
+            min-height: 100vh;
+            padding: 24px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Botones de acción en pantalla (No se imprimen) */
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .btn-action {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 24px;
+            font-size: 15px;
+            font-weight: bold;
+            color: #ffffff;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        .btn-action:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+
+        .btn-action:active {
+            transform: translateY(0);
+        }
+
+        .btn-print {
+            background-color: #f97316; /* Naranja vibrante */
+        }
+
+        .btn-close-win {
+            background-color: #5b6b7f; /* Pizarra / Gris azulado */
+        }
+
+        /* Contenedor del Ticket / Comanda */
         .ticket {
             width: 80mm;
+            max-width: 100%;
             background: #ffffff;
-            padding: 12px;
-            font-size: 13px;
+            padding: 16px 14px;
             color: #000000;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            font-size: 13px;
+            line-height: 1.35;
         }
-        .text-center { text-align: center; }
-        .fw-bold { font-weight: bold; }
-        .border-top { border-top: 2px dashed #000; margin-top: 8px; padding-top: 8px; }
-        .border-bottom { border-bottom: 2px dashed #000; margin-bottom: 8px; padding-bottom: 8px; }
-        .table-items { width: 100%; border-collapse: collapse; margin: 8px 0; }
-        .table-items td { padding: 4px 0; font-size: 13px; }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .fw-bold {
+            font-weight: 900;
+        }
+
+        .header-stars {
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            margin-bottom: 3px;
+        }
+
+        .header-empresa {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        /* Caja de Destino (Mesa / Llevar / Domicilio) */
+        .mesa-box {
+            border: 2.5px solid #000000;
+            padding: 8px 10px;
+            margin: 8px 0 12px 0;
+            text-align: center;
+        }
+
+        .mesa-text {
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            line-height: 1.1;
+        }
+
+        /* Sección de Metadatos */
+        .meta-section {
+            margin: 8px 0 6px 0;
+            font-size: 13px;
+        }
+
+        .meta-row {
+            margin-bottom: 3px;
+            word-break: break-word;
+        }
+
+        /* Líneas divisorias */
+        .divider-solid {
+            border-top: 2.5px solid #000000;
+            margin: 8px 0 6px 0;
+        }
+
+        .table-header {
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            padding: 2px 0;
+        }
+
+        .divider-dashed {
+            border-top: 1.5px dashed #000000;
+            margin: 4px 0 10px 0;
+        }
+
+        /* Lista de productos */
+        .item-block {
+            margin-bottom: 9px;
+        }
+
+        .item-title {
+            font-size: 14px;
+            font-weight: 900;
+            line-height: 1.25;
+        }
+
+        .item-detail-box {
+            background-color: #f1f5f9;
+            border-radius: 4px;
+            padding: 4px 8px;
+            margin-top: 4px;
+            margin-left: 14px;
+            font-size: 12px;
+            font-weight: bold;
+            line-height: 1.4;
+        }
+
+        .footer-text {
+            font-size: 13px;
+            font-weight: 900;
+            text-align: center;
+            margin-top: 8px;
+            letter-spacing: 0.5px;
+        }
+
+        /* ========================================================
+           REGLAS ESTRICTAS DE IMPRESIÓN FÍSICA Y TÉRMICA (@media print)
+           Evitan páginas en blanco forzando display:block y margin:0
+           ======================================================== */
+        @page {
+            size: 80mm auto;
+            margin: 0mm;
+        }
+
         @media print {
-            body { background: #fff; padding: 0; }
-            .ticket { box-shadow: none; width: 100%; padding: 0; }
-            .no-print { display: none; }
+            *, *:before, *:after {
+                box-sizing: border-box !important;
+                color: #000000 !important;
+                text-shadow: none !important;
+            }
+
+            html, body {
+                width: 80mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                display: block !important;
+                min-height: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+
+            .action-buttons, .no-print {
+                display: none !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .ticket {
+                width: 80mm !important;
+                max-width: 80mm !important;
+                padding: 4mm 6mm !important;
+                margin: 0 auto !important;
+                box-shadow: none !important;
+                border: none !important;
+                display: block !important;
+                background: #ffffff !important;
+                page-break-after: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .item-detail-box {
+                background-color: #eeeeee !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
         }
     </style>
 </head>
 <body>
 
-    <div class="ticket">
-        <div class="text-center border-bottom">
-            <h2 class="fw-bold" id="comandaHeaderDestino">*** COCINA ***</h2>
-            <div style="font-size: 18px; font-weight: bold;" id="comandaIdDisplay">ORDEN #--</div>
-            <div id="comandaFecha" style="font-size: 11px;">--/--/---- --:--</div>
-        </div>
-
-        <div class="border-bottom" id="comandaDatosCliente" style="font-size: 12px;">
-            <div><b>Cliente:</b> <span id="comandaCliente">General</span></div>
-            <div id="comandaExtraInfo"></div>
-        </div>
-
-        <table class="table-items">
-            <tbody id="comandaItemsBody"></tbody>
-        </table>
-
-        <div id="comandaNotasContainer" class="border-top" style="display: none; font-size: 12px;">
-            <b>NOTAS DE COCINA:</b>
-            <p id="comandaNotasTexto" style="font-style: italic;"></p>
-        </div>
+    <!-- Botones de Acción Superiores (Solo visibles en pantalla) -->
+    <div class="action-buttons no-print">
+        <button type="button" class="btn-action btn-print" onclick="ejecutarImpresion()">
+            <span>🖨️</span> Imprimir
+        </button>
+        <button type="button" class="btn-action btn-close-win" onclick="window.close()">
+            <span>✖</span> Cerrar
+        </button>
     </div>
 
+    <!-- Ticket de Comanda -->
+    <div class="ticket" id="comandaTicket">
+        <!-- Encabezado -->
+        <div class="text-center">
+            <div class="header-stars" id="txtHeaderComanda">*** COMANDA DE COCINA ***</div>
+            <div class="header-empresa" id="txtRestauranteNombre">Pizzería La Jugada Master</div>
+        </div>
+
+        <!-- Aviso si es Anexo -->
+        <div id="anexoAvisoBox" style="display: none; font-size: 13px; font-weight: bold; background: #fee2e2; border: 1.5px solid #000; padding: 5px; margin-bottom: 8px; text-align: center;">
+            ⚡ ANEXO A CUENTA #--
+        </div>
+
+        <!-- Caja de Destino (Mesa / Llevar / Domicilio) -->
+        <div class="mesa-box">
+            <div class="mesa-text" id="txtDestinoGrande">MESA --</div>
+        </div>
+
+        <!-- Metadatos de la Comanda -->
+        <div class="meta-section">
+            <div class="meta-row"><strong>Comanda:</strong> <span id="txtComandaId">#--</span></div>
+            <div class="meta-row"><strong>Fecha/Hora:</strong> <span id="txtFechaHora">--/--/---- --:--:--</span></div>
+            <div class="meta-row"><strong>Atendido por:</strong> <span id="txtAtendidoPor">Administrador General</span></div>
+            <div id="metaClienteExtra" style="display: none;"></div>
+        </div>
+
+        <!-- Separador sólido superior -->
+        <div class="divider-solid"></div>
+
+        <!-- Títulos de Columnas -->
+        <div class="table-header">CANT&nbsp;&nbsp;&nbsp;PRODUCTO / DETALLE</div>
+
+        <!-- Separador punteado -->
+        <div class="divider-dashed"></div>
+
+        <!-- Contenedor dinámico de Productos -->
+        <div id="comandaItemsContainer">
+            <div class="text-center py-3" style="font-style: italic; color: #64748b;">Cargando comanda...</div>
+        </div>
+
+        <!-- Notas generales de la comanda (si existen) -->
+        <div id="comandaNotasBox" style="display: none; margin-top: 6px;">
+            <div class="item-detail-box" style="margin-left: 0; background-color: #f1f5f9; border-left: 3px solid #000000;">
+                <strong>• NOTA GENERAL:</strong> <span id="txtNotasGenerales"></span>
+            </div>
+        </div>
+
+        <!-- Separador sólido inferior -->
+        <div class="divider-solid"></div>
+
+        <!-- Pie de Ticket -->
+        <div class="footer-text" id="txtFinComanda">-- FIN DE COMANDA #-- --</div>
+    </div>
+
+    <!-- Scripts de Supabase y Utilidades -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js"></script>
-    <script src="js/supabaseClient.js"></script>
-    <script src="js/db.js"></script>
+    <script src="config.js?v=1.2"></script>
+    <script src="js/supabaseClient.js?v=1.2"></script>
+    <script src="js/db.js?v=1.2"></script>
+
     <script>
+        let autoImpresionEjecutada = false;
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function formatearFechaHora(fechaIso) {
+            const d = fechaIso ? new Date(fechaIso) : new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const dia = pad(d.getDate());
+            const mes = pad(d.getMonth() + 1);
+            const anio = d.getFullYear();
+            const hora = pad(d.getHours());
+            const min = pad(d.getMinutes());
+            const seg = pad(d.getSeconds());
+            return `${dia}/${mes}/${anio}<br>${hora}:${min}:${seg}`;
+        }
+
+        function ejecutarImpresion() {
+            window.focus();
+            setTimeout(() => {
+                window.print();
+            }, 50);
+        }
+
+        function renderizarComandaDOM(data) {
+            // Título de la comanda (Normal o Anexo)
+            const headerStars = document.getElementById('txtHeaderComanda');
+            const anexoBox = document.getElementById('anexoAvisoBox');
+            if (data.es_anexo) {
+                if (headerStars) headerStars.textContent = '*** COMANDA DE COCINA (ANEXO) ***';
+                if (anexoBox) {
+                    anexoBox.innerHTML = `⚡ ANEXO A CUENTA #${data.id || '--'}<br><span style="font-size: 11px; font-weight: normal;">(Preparar únicamente los ítems de este anexo)</span>`;
+                    anexoBox.style.display = 'block';
+                }
+            } else {
+                if (headerStars) headerStars.textContent = '*** COMANDA DE COCINA ***';
+                if (anexoBox) anexoBox.style.display = 'none';
+            }
+
+            // Nombre del negocio
+            const empNombre = localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
+            document.getElementById('txtRestauranteNombre').textContent = empNombre;
+
+            // Destino grande enmarcado
+            const destinoBox = document.getElementById('txtDestinoGrande');
+            if (data.tipo_pedido === 'mesa') {
+                const numMesa = data.mesa_numero || (data.mesas?.numero) || '';
+                destinoBox.textContent = numMesa ? `MESA  ${numMesa}` : 'SALÓN';
+            } else if (data.tipo_pedido === 'llevar') {
+                destinoBox.textContent = 'PARA LLEVAR';
+            } else if (data.tipo_pedido === 'domicilio') {
+                destinoBox.textContent = 'DOMICILIO';
+            } else {
+                destinoBox.textContent = 'COCINA';
+            }
+
+            // Metadatos
+            document.getElementById('txtComandaId').textContent = '#' + (data.id || '--');
+            document.getElementById('txtFechaHora').innerHTML = formatearFechaHora(data.fecha_hora || data.creado_en);
+            document.getElementById('txtAtendidoPor').textContent = data.atendido_por || data.usuarios?.nombre || 'Administrador General';
+
+            // Datos adicionales de cliente / entrega si aplica
+            const extraDiv = document.getElementById('metaClienteExtra');
+            let extraHtml = '';
+            if (data.cliente_nombre && data.cliente_nombre.toLowerCase() !== 'general' && data.cliente_nombre.toLowerCase() !== 'cliente general') {
+                extraHtml += `<div class="meta-row"><strong>Cliente:</strong> ${escapeHtml(data.cliente_nombre)}</div>`;
+            }
+            if (data.telefono_cliente) {
+                extraHtml += `<div class="meta-row"><strong>Teléfono:</strong> ${escapeHtml(data.telefono_cliente)}</div>`;
+            }
+            if (data.direccion_entrega) {
+                extraHtml += `<div class="meta-row"><strong>Dirección:</strong> ${escapeHtml(data.direccion_entrega)}</div>`;
+            }
+
+            if (extraHtml) {
+                extraDiv.innerHTML = extraHtml;
+                extraDiv.style.display = 'block';
+            } else {
+                extraDiv.style.display = 'none';
+            }
+
+            // Renderizar Items
+            const itemsContainer = document.getElementById('comandaItemsContainer');
+            const items = data.items || data.pedido_detalles || [];
+
+            if (items.length === 0) {
+                itemsContainer.innerHTML = '<div class="text-center py-2" style="font-style: italic;">Sin productos registrados</div>';
+            } else {
+                let html = '';
+                items.forEach(it => {
+                    const cant = it.cantidad || 1;
+                    const prodNombre = it.nombre || it.productos?.nombre || 'Producto';
+                    
+                    let detalleHtml = '';
+                    if (it.sabores) {
+                        const sabText = Array.isArray(it.sabores) ? it.sabores.join(', ') : it.sabores;
+                        detalleHtml += `<div>• Sabores: ${escapeHtml(sabText)}</div>`;
+                    }
+                    if (it.notas) {
+                        detalleHtml += `<div>• Nota: ${escapeHtml(it.notas)}</div>`;
+                    }
+
+                    html += `
+                        <div class="item-block">
+                            <div class="item-title">[${cant}] ${escapeHtml(prodNombre.toUpperCase())}</div>
+                            ${detalleHtml ? `<div class="item-detail-box">${detalleHtml}</div>` : ''}
+                        </div>
+                    `;
+                });
+                itemsContainer.innerHTML = html;
+            }
+
+            // Notas generales
+            const notasBox = document.getElementById('comandaNotasBox');
+            if (data.notas && data.notas.trim()) {
+                document.getElementById('txtNotasGenerales').textContent = data.notas;
+                notasBox.style.display = 'block';
+            } else {
+                notasBox.style.display = 'none';
+            }
+
+            // Pie
+            document.getElementById('txtFinComanda').textContent = `-- FIN DE COMANDA #${data.id || '--'} --`;
+        }
+
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const id = urlParams.get('id');
-            if (!id) return;
+            const autoPrint = urlParams.get('auto') === 'true' || urlParams.get('autoprint') === 'true';
+            const isAnexo = urlParams.get('anexo') === 'true';
 
-            const p = await DB.obtenerPedidoPorId(id);
-            if (!p) return;
+            let comandaData = null;
 
-            document.getElementById('comandaIdDisplay').textContent = 'ORDEN #' + p.id;
-            document.getElementById('comandaFecha').textContent = new Date(p.creado_en).toLocaleString();
-            document.getElementById('comandaCliente').textContent = p.cliente_nombre || 'General';
-
-            const headerDest = document.getElementById('comandaHeaderDestino');
-            const extra = document.getElementById('comandaExtraInfo');
-
-            if (p.tipo_pedido === 'mesa') {
-                headerDest.textContent = '*** ' + (p.mesas?.numero || 'SALÓN').toUpperCase() + ' ***';
-            } else if (p.tipo_pedido === 'llevar') {
-                headerDest.textContent = '*** PARA LLEVAR ***';
-                if (p.telefono_cliente) extra.innerHTML = '<b>Tel:</b> ' + p.telefono_cliente;
-            } else if (p.tipo_pedido === 'domicilio') {
-                headerDest.textContent = '*** A DOMICILIO ***';
-                let extraHtml = '';
-                if (p.direccion_entrega) extraHtml += '<div><b>Dir:</b> ' + p.direccion_entrega + '</div>';
-                if (p.telefono_cliente) extraHtml += '<div><b>Tel:</b> ' + p.telefono_cliente + '</div>';
-                extra.innerHTML = extraHtml;
+            // 1. Intento 1: Recuperación instantánea desde sessionStorage (0ms latencia)
+            if (id) {
+                try {
+                    const stored = sessionStorage.getItem('comanda_imprimir_' + id);
+                    if (stored) {
+                        comandaData = JSON.parse(stored);
+                    }
+                } catch (e) {
+                    console.warn('[Impresión] No se pudo leer sessionStorage:', e);
+                }
             }
 
-            let html = '';
-            (p.pedido_detalles || []).forEach(d => {
-                html += `
-                    <tr>
-                        <td style="vertical-align: top; width: 30px;"><b>[${d.cantidad}]</b></td>
-                        <td>
-                            <b>${d.productos?.nombre || 'Producto'}</b>
-                            ${d.sabores ? `<br><small>&bull; Sabores: ${d.sabores}</small>` : ''}
-                            ${d.notas ? `<br><small>&bull; Nota: ${d.notas}</small>` : ''}
-                        </td>
-                    </tr>
+            // 2. Intento 2: Cargar desde Supabase Database
+            if (!comandaData && id) {
+                try {
+                    const p = await DB.obtenerPedidoPorId(id);
+                    if (p) {
+                        comandaData = {
+                            id: p.id,
+                            tipo_pedido: p.tipo_pedido,
+                            mesa_numero: p.mesas?.numero || null,
+                            cliente_nombre: p.cliente_nombre,
+                            telefono_cliente: p.telefono_cliente,
+                            direccion_entrega: p.direccion_entrega,
+                            atendido_por: p.usuarios?.nombre || 'Administrador General',
+                            fecha_hora: p.creado_en,
+                            notas: p.notas || '',
+                            items: (p.pedido_detalles || []).map(d => ({
+                                cantidad: d.cantidad,
+                                nombre: d.productos?.nombre || 'Producto',
+                                sabores: d.sabores || '',
+                                notas: d.notas || ''
+                            }))
+                        };
+                    }
+                } catch (err) {
+                    console.error('[Impresión] Error obteniendo pedido de Supabase:', err);
+                }
+            }
+
+            if (!comandaData) {
+                document.getElementById('txtRestauranteNombre').textContent = 'Error: Comanda no encontrada';
+                document.getElementById('comandaItemsContainer').innerHTML = `
+                    <div style="color: #ef4444; text-align: center; padding: 20px; font-weight: bold;">
+                        No se pudo cargar la comanda #${escapeHtml(id || '')}.<br>
+                        <small style="color: #64748b; font-weight: normal;">Verifica el ID o vuelve a intentarlo desde Cocina o Pedidos.</small>
+                    </div>
                 `;
-            });
-            document.getElementById('comandaItemsBody').innerHTML = html;
-
-            if (p.notas) {
-                document.getElementById('comandaNotasContainer').style.display = 'block';
-                document.getElementById('comandaNotasTexto').textContent = p.notas;
+                return;
             }
 
-            setTimeout(() => { window.print(); }, 400);
+            if (isAnexo) {
+                comandaData.es_anexo = true;
+            }
+
+            // 3. Renderizar el DOM completo
+            renderizarComandaDOM(comandaData);
+
+            // 4. Auto-impresión inmediata asegurando que el motor de renderizado haya pintado el DOM
+            if (autoPrint && !autoImpresionEjecutada) {
+                autoImpresionEjecutada = true;
+                requestAnimationFrame(() => {
+                    setTimeout(() => {
+                        ejecutarImpresion();
+                    }, 200);
+                });
+            }
         });
     </script>
 </body>

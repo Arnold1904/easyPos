@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Precuenta de Mesa - POS Restaurante</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Courier New', Courier, monospace;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        body {
+            background-color: #e2e8f0;
+            min-height: 100vh;
+            padding: 24px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Botones de acción en pantalla (No se imprimen) */
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .btn-action {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 24px;
+            font-size: 15px;
+            font-weight: bold;
+            color: #ffffff;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        .btn-action:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+
+        .btn-print {
+            background-color: #f97316; /* Naranja vibrante */
+        }
+
+        .btn-close-win {
+            background-color: #5b6b7f; /* Pizarra / Gris azulado */
+        }
+
+        /* Contenedor del Ticket */
+        .ticket {
+            width: 80mm;
+            max-width: 100%;
+            background: #ffffff;
+            padding: 16px 14px;
+            color: #000000;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            font-size: 13px;
+            line-height: 1.35;
+        }
+
+        .text-center { text-align: center; }
+        .text-end { text-align: right; }
+        .fw-bold { font-weight: 900; }
+
+        .header-stars {
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            margin-bottom: 3px;
+        }
+
+        .header-subtext {
+            font-size: 11px;
+            color: #475569;
+            font-style: italic;
+            margin-bottom: 3px;
+        }
+
+        .header-empresa {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        /* Caja de Destino (Mesa / Llevar / Domicilio) */
+        .mesa-box {
+            border: 2.5px solid #000000;
+            padding: 8px 10px;
+            margin: 8px 0 12px 0;
+            text-align: center;
+        }
+
+        .mesa-text {
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            line-height: 1.1;
+        }
+
+        /* Sección de Metadatos */
+        .meta-section {
+            margin: 8px 0 6px 0;
+            font-size: 13px;
+        }
+
+        .meta-row {
+            margin-bottom: 3px;
+            word-break: break-word;
+        }
+
+        /* Líneas divisorias */
+        .divider-solid {
+            border-top: 2.5px solid #000000;
+            margin: 8px 0 6px 0;
+        }
+
+        .table-header {
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: 0.3px;
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 0;
+        }
+
+        .divider-dashed {
+            border-top: 1.5px dashed #000000;
+            margin: 4px 0 8px 0;
+        }
+
+        /* Lista de productos */
+        .item-row {
+            margin-bottom: 8px;
+        }
+
+        .item-main {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            font-size: 13px;
+            font-weight: 900;
+        }
+
+        .item-name {
+            flex: 1;
+            padding-right: 6px;
+        }
+
+        .item-detail-box {
+            background-color: #f1f5f9;
+            border-radius: 4px;
+            padding: 3px 6px;
+            margin-top: 3px;
+            margin-left: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            line-height: 1.3;
+        }
+
+        /* Resumen de Totales */
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 3px 0;
+            font-size: 13px;
+        }
+
+        .total-final {
+            font-size: 16px;
+            font-weight: 900;
+            margin: 6px 0;
+        }
+
+        .footer-text {
+            font-size: 12px;
+            font-weight: 900;
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        /* Impresión térmica (@media print) */
+        @page {
+            size: 80mm auto;
+            margin: 0mm;
+        }
+
+        @media print {
+            *, *:before, *:after {
+                box-sizing: border-box !important;
+                color: #000000 !important;
+                text-shadow: none !important;
+            }
+
+            html, body {
+                width: 80mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                display: block !important;
+                min-height: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+
+            .action-buttons, .no-print {
+                display: none !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .ticket {
+                width: 80mm !important;
+                max-width: 80mm !important;
+                padding: 4mm 6mm !important;
+                margin: 0 auto !important;
+                box-shadow: none !important;
+                border: none !important;
+                display: block !important;
+                background: #ffffff !important;
+                page-break-after: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .item-detail-box {
+                background-color: #eeeeee !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Botones de Acción Superiores (Solo pantalla) -->
+    <div class="action-buttons no-print">
+        <button type="button" class="btn-action btn-print" onclick="ejecutarImpresion()">
+            <span>🖨️</span> Imprimir
+        </button>
+        <button type="button" class="btn-action btn-close-win" onclick="window.close()">
+            <span>✖</span> Cerrar
+        </button>
+    </div>
+
+    <!-- Ticket de Precuenta -->
+    <div class="ticket" id="precuentaTicket">
+        <!-- Encabezado -->
+        <div class="text-center">
+            <div class="header-stars">*** PRECUENTA ***</div>
+            <div class="header-subtext">(Documento de control - No válido como factura)</div>
+            <div class="header-empresa" id="txtRestauranteNombre">Pizzería La Jugada Master</div>
+        </div>
+
+        <!-- Caja de Destino -->
+        <div class="mesa-box">
+            <div class="mesa-text" id="txtDestinoGrande">MESA --</div>
+        </div>
+
+        <!-- Metadatos de la Precuenta -->
+        <div class="meta-section">
+            <div class="meta-row"><strong>Cuenta:</strong> <span id="txtCuentaId">#--</span></div>
+            <div class="meta-row"><strong>Fecha/Hora:</strong> <span id="txtFechaHora">--/--/---- --:--:--</span></div>
+            <div class="meta-row"><strong>Atendido por:</strong> <span id="txtAtendidoPor">Administrador General</span></div>
+            <div id="metaClienteExtra" style="display: none;"></div>
+        </div>
+
+        <!-- Divisor sólido -->
+        <div class="divider-solid"></div>
+
+        <!-- Encabezados de Columna -->
+        <div class="table-header">
+            <span>CANT&nbsp;&nbsp;DESCRIPCIÓN</span>
+            <span>TOTAL</span>
+        </div>
+
+        <!-- Divisor punteado -->
+        <div class="divider-dashed"></div>
+
+        <!-- Contenedor dinámico de Ítems -->
+        <div id="precuentaItemsContainer">
+            <div class="text-center py-3" style="font-style: italic; color: #64748b;">Cargando precuenta...</div>
+        </div>
+
+        <!-- Divisor sólido -->
+        <div class="divider-solid"></div>
+
+        <!-- Totales de Consumo -->
+        <div class="meta-section">
+            <div class="total-row">
+                <span>SUBTOTAL CONSUMO:</span>
+                <strong id="txtSubtotal">$ 0</strong>
+            </div>
+            <div class="total-row" style="color: #475569;">
+                <span>PROPINA SUGERIDA (10%):</span>
+                <span id="txtPropinaSugerida">$ 0</span>
+            </div>
+            <div class="divider-dashed" style="margin: 5px 0;"></div>
+            <div class="total-row total-final">
+                <span>TOTAL A PAGAR:</span>
+                <span id="txtTotalPagar">$ 0</span>
+            </div>
+            <div class="total-row" style="font-size: 11px; color: #64748b;">
+                <span>Total con propina sugerida:</span>
+                <span id="txtTotalConPropina">$ 0</span>
+            </div>
+        </div>
+
+        <!-- Divisor sólido -->
+        <div class="divider-solid"></div>
+
+        <!-- Pie -->
+        <div class="footer-text">
+            -- GRACIAS POR SU VISITA --<br>
+            <small style="font-weight: normal; font-size: 11px;">Pase por caja para realizar su pago</small>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js?v=1.2"></script>
+    <script src="js/supabaseClient.js?v=1.2"></script>
+    <script src="js/db.js?v=1.2"></script>
+
+    <script>
+        let autoImpresionEjecutada = false;
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function numberFormat(val) {
+            return Number(val || 0).toLocaleString('es-CO');
+        }
+
+        function formatearFechaHora(fechaIso) {
+            const d = fechaIso ? new Date(fechaIso) : new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const dia = pad(d.getDate());
+            const mes = pad(d.getMonth() + 1);
+            const anio = d.getFullYear();
+            const hora = pad(d.getHours());
+            const min = pad(d.getMinutes());
+            const seg = pad(d.getSeconds());
+            return `${dia}/${mes}/${anio}<br>${hora}:${min}:${seg}`;
+        }
+
+        function ejecutarImpresion() {
+            window.focus();
+            setTimeout(() => {
+                window.print();
+            }, 50);
+        }
+
+        function renderizarPrecuentaDOM(data) {
+            // Nombre del negocio
+            const empNombre = localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
+            document.getElementById('txtRestauranteNombre').textContent = empNombre;
+
+            // Destino grande enmarcado
+            const destinoBox = document.getElementById('txtDestinoGrande');
+            if (data.tipo_pedido === 'mesa') {
+                const numMesa = data.mesa_numero || (data.mesas?.numero) || '';
+                destinoBox.textContent = numMesa ? `MESA  ${numMesa}` : 'SALÓN';
+            } else if (data.tipo_pedido === 'llevar') {
+                destinoBox.textContent = 'PARA LLEVAR';
+            } else if (data.tipo_pedido === 'domicilio') {
+                destinoBox.textContent = 'DOMICILIO';
+            } else {
+                destinoBox.textContent = 'SALÓN';
+            }
+
+            // Metadatos
+            document.getElementById('txtCuentaId').textContent = '#' + (data.id || '--');
+            document.getElementById('txtFechaHora').innerHTML = formatearFechaHora(data.fecha_hora || data.creado_en);
+            document.getElementById('txtAtendidoPor').textContent = data.atendido_por || data.usuarios?.nombre || 'Administrador General';
+
+            // Datos adicionales de cliente
+            const extraDiv = document.getElementById('metaClienteExtra');
+            let extraHtml = '';
+            if (data.cliente_nombre && data.cliente_nombre.toLowerCase() !== 'general' && data.cliente_nombre.toLowerCase() !== 'cliente general') {
+                extraHtml += `<div class="meta-row"><strong>Cliente:</strong> ${escapeHtml(data.cliente_nombre)}</div>`;
+            }
+            if (data.telefono_cliente) {
+                extraHtml += `<div class="meta-row"><strong>Teléfono:</strong> ${escapeHtml(data.telefono_cliente)}</div>`;
+            }
+            if (extraHtml) {
+                extraDiv.innerHTML = extraHtml;
+                extraDiv.style.display = 'block';
+            } else {
+                extraDiv.style.display = 'none';
+            }
+
+            // Renderizar Items
+            const itemsContainer = document.getElementById('precuentaItemsContainer');
+            const items = data.items || data.pedido_detalles || [];
+
+            let subtotalCalculado = 0;
+
+            if (items.length === 0) {
+                itemsContainer.innerHTML = '<div class="text-center py-2" style="font-style: italic;">Sin productos registrados</div>';
+            } else {
+                let html = '';
+                items.forEach(it => {
+                    const cant = it.cantidad || 1;
+                    const prec = parseFloat(it.precio || it.precio_unitario || 0);
+                    const sub = parseFloat(it.subtotal || (cant * prec) || 0);
+                    subtotalCalculado += sub;
+
+                    const prodNombre = it.nombre || it.productos?.nombre || 'Producto';
+                    
+                    let detalleHtml = '';
+                    if (it.sabores) {
+                        const sabText = Array.isArray(it.sabores) ? it.sabores.join(', ') : it.sabores;
+                        detalleHtml += `<div>• Sabores: ${escapeHtml(sabText)}</div>`;
+                    }
+                    if (it.notas) {
+                        detalleHtml += `<div>• Nota: ${escapeHtml(it.notas)}</div>`;
+                    }
+
+                    html += `
+                        <div class="item-row">
+                            <div class="item-main">
+                                <span class="item-name">[${cant}] ${escapeHtml(prodNombre.toUpperCase())}</span>
+                                <span>$ ${numberFormat(sub)}</span>
+                            </div>
+                            ${detalleHtml ? `<div class="item-detail-box">${detalleHtml}</div>` : ''}
+                        </div>
+                    `;
+                });
+                itemsContainer.innerHTML = html;
+            }
+
+            const totalFinal = data.total ? parseFloat(data.total) : subtotalCalculado;
+            const propinaSugerida = Math.round(totalFinal * 0.10);
+            const totalConPropina = totalFinal + propinaSugerida;
+
+            document.getElementById('txtSubtotal').textContent = '$ ' + numberFormat(totalFinal);
+            document.getElementById('txtPropinaSugerida').textContent = '$ ' + numberFormat(propinaSugerida);
+            document.getElementById('txtTotalPagar').textContent = '$ ' + numberFormat(totalFinal);
+            document.getElementById('txtTotalConPropina').textContent = '$ ' + numberFormat(totalConPropina);
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const id = urlParams.get('id');
+            const autoPrint = urlParams.get('auto') === 'true' || urlParams.get('autoprint') === 'true';
+
+            let comandaData = null;
+
+            // 1. Intento 1: sessionStorage
+            if (id) {
+                try {
+                    const stored = sessionStorage.getItem('precuenta_data_' + id) || sessionStorage.getItem('comanda_imprimir_' + id);
+                    if (stored) {
+                        comandaData = JSON.parse(stored);
+                    }
+                } catch (e) {
+                    console.warn('[Precuenta] Error leyendo sessionStorage:', e);
+                }
+            }
+
+            // 2. Intento 2: Supabase
+            if (!comandaData && id) {
+                try {
+                    const p = await DB.obtenerPedidoPorId(id);
+                    if (p) {
+                        comandaData = {
+                            id: p.id,
+                            tipo_pedido: p.tipo_pedido,
+                            mesa_numero: p.mesas?.numero || null,
+                            cliente_nombre: p.cliente_nombre,
+                            telefono_cliente: p.telefono_cliente,
+                            direccion_entrega: p.direccion_entrega,
+                            atendido_por: p.usuarios?.nombre || 'Administrador General',
+                            fecha_hora: p.creado_en,
+                            total: p.total,
+                            items: (p.pedido_detalles || []).map(d => ({
+                                cantidad: d.cantidad,
+                                precio: d.precio_unitario,
+                                subtotal: d.subtotal,
+                                nombre: d.productos?.nombre || 'Producto',
+                                sabores: d.sabores || '',
+                                notas: d.notas || ''
+                            }))
+                        };
+                    }
+                } catch (err) {
+                    console.error('[Precuenta] Error cargando pedido de Supabase:', err);
+                }
+            }
+
+            if (!comandaData) {
+                document.getElementById('txtRestauranteNombre').textContent = 'Error: Cuenta no encontrada';
+                document.getElementById('precuentaItemsContainer').innerHTML = `
+                    <div style="color: #ef4444; text-align: center; padding: 20px; font-weight: bold;">
+                        No se pudo cargar la cuenta #${escapeHtml(id || '')}.<br>
+                        <small style="color: #64748b; font-weight: normal;">Verifica que la mesa tenga una orden activa.</small>
+                    </div>
+                `;
+                return;
+            }
+
+            renderizarPrecuentaDOM(comandaData);
+
+            if (autoPrint && !autoImpresionEjecutada) {
+                autoImpresionEjecutada = true;
+                requestAnimationFrame(() => {
+                    setTimeout(() => {
+                        ejecutarImpresion();
+                    }, 200);
+                });
+            }
+        });
+    </script>
+</body>
+</html>

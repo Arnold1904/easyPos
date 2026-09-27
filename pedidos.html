@@ -122,6 +122,15 @@
                                 <div id="secCamposMesa" class="mb-3">
                                     <label class="form-label small fw-semibold text-secondary mb-1">Mesa asignada:</label>
                                     <select class="form-select py-2 rounded-3" id="comandaMesaSelect"></select>
+                                    <div id="bannerMesaOcupada" class="alert alert-warning py-2 px-3 mt-2 mb-0 d-none" style="font-size: 0.82rem; border-radius: 8px;">
+                                        <div class="d-flex align-items-center gap-1 fw-bold text-dark">
+                                            <i class="fa-solid fa-circle-exclamation text-warning"></i>
+                                            <span>Mesa con Cuenta Activa</span>
+                                        </div>
+                                        <div class="mt-1 text-muted" id="txtBannerMesaOcupada">
+                                            Los nuevos platos se anexarán automáticamente a la cuenta existente.
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <!-- Referencia o Nombre del Cliente -->
@@ -481,13 +490,13 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js"></script>
-    <script src="js/supabaseClient.js"></script>
-    <script src="js/auth.js"></script>
-    <script src="js/db.js"></script>
-    <script src="js/imageOptimizer.js"></script>
-    <script src="js/categorias.js"></script>
-    <script src="js/ui.js"></script>
-    <script src="js/pedidos.js"></script>
+    <script src="config.js?v=1.2"></script>
+    <script src="js/supabaseClient.js?v=1.2"></script>
+    <script src="js/auth.js?v=1.2"></script>
+    <script src="js/db.js?v=1.2"></script>
+    <script src="js/imageOptimizer.js?v=1.2"></script>
+    <script src="js/categorias.js?v=1.2"></script>
+    <script src="js/ui.js?v=1.2"></script>
+    <script src="js/pedidos.js?v=1.2"></script>
 </body>
 </html>

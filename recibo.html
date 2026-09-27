@@ -5,135 +5,561 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Recibo de Venta - POS Restaurante</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
-        body { background: #f1f5f9; padding: 20px; display: flex; justify-content: center; }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Courier New', Courier, monospace;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        body {
+            background-color: #e2e8f0;
+            min-height: 100vh;
+            padding: 24px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Botones de acción en pantalla (No se imprimen) */
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .btn-action {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 24px;
+            font-size: 15px;
+            font-weight: bold;
+            color: #ffffff;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        .btn-action:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+
+        .btn-action:active {
+            transform: translateY(0);
+        }
+
+        .btn-print {
+            background-color: #f97316; /* Naranja */
+        }
+
+        .btn-close-win {
+            background-color: #5b6b7f; /* Pizarra */
+        }
+
+        /* Contenedor del Ticket */
         .ticket {
             width: 80mm;
+            max-width: 100%;
             background: #ffffff;
-            padding: 12px;
-            font-size: 12px;
+            padding: 16px 14px;
             color: #000000;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            font-size: 13px;
+            line-height: 1.35;
         }
+
         .text-center { text-align: center; }
         .text-end { text-align: right; }
-        .fw-bold { font-weight: bold; }
-        .border-top { border-top: 1px dashed #000; margin-top: 6px; padding-top: 6px; }
-        .border-bottom { border-bottom: 1px dashed #000; margin-bottom: 6px; padding-bottom: 6px; }
-        .table-items { width: 100%; border-collapse: collapse; margin: 6px 0; }
-        .table-items th, .table-items td { padding: 3px 0; font-size: 11px; }
-        .btn-print { margin-bottom: 15px; padding: 8px 16px; background: #000; color: #fff; border: none; cursor: pointer; border-radius: 4px; }
+        .fw-bold { font-weight: 900; }
+
+        .header-stars {
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            margin-bottom: 3px;
+        }
+
+        .header-empresa {
+            font-size: 14px;
+            font-weight: 800;
+            margin-bottom: 2px;
+        }
+
+        .header-fiscal {
+            font-size: 11px;
+            color: #334155;
+            margin-bottom: 8px;
+            line-height: 1.3;
+        }
+
+        /* Caja de Destino (Mesa / Llevar / Domicilio) */
+        .mesa-box {
+            border: 2.5px solid #000000;
+            padding: 8px 10px;
+            margin: 6px 0 12px 0;
+            text-align: center;
+        }
+
+        .mesa-text {
+            font-size: 24px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            line-height: 1.1;
+        }
+
+        /* Metadatos */
+        .meta-section {
+            margin: 8px 0 6px 0;
+            font-size: 13px;
+        }
+
+        .meta-row {
+            margin-bottom: 3px;
+            word-break: break-word;
+        }
+
+        /* Divisores */
+        .divider-solid {
+            border-top: 2.5px solid #000000;
+            margin: 8px 0 6px 0;
+        }
+
+        .table-header {
+            font-size: 12px;
+            font-weight: 900;
+            letter-spacing: 0.3px;
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 0;
+        }
+
+        .divider-dashed {
+            border-top: 1.5px dashed #000000;
+            margin: 4px 0 8px 0;
+        }
+
+        /* Lista de productos */
+        .item-row {
+            margin-bottom: 8px;
+        }
+
+        .item-main {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            font-size: 13px;
+            font-weight: 900;
+        }
+
+        .item-name {
+            flex: 1;
+            padding-right: 6px;
+        }
+
+        .item-detail-box {
+            background-color: #f1f5f9;
+            border-radius: 4px;
+            padding: 3px 6px;
+            margin-top: 3px;
+            margin-left: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            line-height: 1.3;
+        }
+
+        /* Pagos y Totales */
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 3px 0;
+            font-size: 13px;
+        }
+
+        .total-final {
+            font-size: 16px;
+            font-weight: 900;
+            margin: 5px 0;
+        }
+
+        .payment-box {
+            background-color: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin: 6px 0;
+        }
+
+        .payment-title {
+            font-size: 11px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+            color: #1e293b;
+        }
+
+        .footer-text {
+            font-size: 12px;
+            font-weight: 900;
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        /* Impresión física (@media print) */
+        @page {
+            size: 80mm auto;
+            margin: 0mm;
+        }
+
         @media print {
-            body { background: #fff; padding: 0; }
-            .ticket { box-shadow: none; width: 100%; padding: 0; }
-            .no-print { display: none; }
+            *, *:before, *:after {
+                box-sizing: border-box !important;
+                color: #000000 !important;
+                text-shadow: none !important;
+            }
+
+            html, body {
+                width: 80mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                display: block !important;
+                min-height: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+
+            .action-buttons, .no-print {
+                display: none !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .ticket {
+                width: 80mm !important;
+                max-width: 80mm !important;
+                padding: 4mm 6mm !important;
+                margin: 0 auto !important;
+                box-shadow: none !important;
+                border: none !important;
+                display: block !important;
+                background: #ffffff !important;
+                page-break-after: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .item-detail-box, .payment-box {
+                background-color: #f8fafc !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
         }
     </style>
 </head>
 <body>
 
-    <div class="text-center no-print" style="position: fixed; top: 10px;">
-        <button class="btn-print" onclick="window.print()"><i class="fa-solid fa-print"></i> Imprimir Recibo</button>
+    <!-- Botones de Acción (Pantalla) -->
+    <div class="action-buttons no-print">
+        <button type="button" class="btn-action btn-print" onclick="ejecutarImpresion()">
+            <span>🖨️</span> Imprimir
+        </button>
+        <button type="button" class="btn-action btn-close-win" onclick="window.close()">
+            <span>✖</span> Cerrar
+        </button>
     </div>
 
-    <div class="ticket" id="ticketContent">
-        <div class="text-center border-bottom">
-            <h3 class="fw-bold" id="rcbNombreRestaurante">PosRestaurante</h3>
-            <div id="rcbNit">NIT: 900.123.456-7</div>
-            <div id="rcbDireccion">Calle Principal #123</div>
-            <div id="rcbTelefono">Tel: 3001234567</div>
-        </div>
-
-        <div class="border-bottom" style="font-size: 11px;">
-            <div><b>Recibo de Venta:</b> <span id="rcbPedidoId">#--</span></div>
-            <div><b>Fecha:</b> <span id="rcbFecha">--/--/----</span></div>
-            <div><b>Destino:</b> <span id="rcbDestino">Salón</span></div>
-            <div><b>Cliente:</b> <span id="rcbCliente">General</span></div>
-        </div>
-
-        <table class="table-items">
-            <thead>
-                <tr class="border-bottom">
-                    <th style="text-align: left;">Cant/Prod</th>
-                    <th class="text-end">Precio</th>
-                    <th class="text-end">Total</th>
-                </tr>
-            </thead>
-            <tbody id="rcbItemsBody"></tbody>
-        </table>
-
-        <div class="border-top">
-            <div style="display: flex; justify-content: space-between;">
-                <span>Subtotal:</span>
-                <span id="rcbSubtotal">$ 0</span>
-            </div>
-            <div style="display: flex; justify-content: space-between;" class="fw-bold">
-                <span style="font-size: 14px;">TOTAL:</span>
-                <span style="font-size: 14px;" id="rcbTotal">$ 0</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; font-size: 10px; margin-top: 4px;">
-                <span>Método de Pago:</span>
-                <span id="rcbMetodo">Efectivo</span>
+    <!-- Ticket de Recibo de Venta -->
+    <div class="ticket" id="reciboTicket">
+        <!-- Encabezado -->
+        <div class="text-center">
+            <div class="header-stars">*** RECIBO DE PAGO ***</div>
+            <div class="header-empresa" id="rcbNombreRestaurante">Pizzería La Jugada Master</div>
+            <div class="header-fiscal" id="rcbInfoFiscal">
+                <div id="rcbNit">NIT: 900.123.456-7</div>
+                <div id="rcbDireccion">Calle Principal #123</div>
+                <div id="rcbTelefono">Tel: 3001234567</div>
             </div>
         </div>
 
-        <div class="text-center border-top" style="font-size: 10px; margin-top: 10px;">
-            <p id="rcbPie">¡Gracias por su visita! Vuelva pronto.</p>
+        <!-- Caja de Destino -->
+        <div class="mesa-box">
+            <div class="mesa-text" id="rcbDestinoGrande">MESA --</div>
+        </div>
+
+        <!-- Metadatos de la Factura -->
+        <div class="meta-section">
+            <div class="meta-row"><strong>Recibo:</strong> <span id="rcbPedidoId">#--</span></div>
+            <div class="meta-row"><strong>Fecha/Hora:</strong> <span id="rcbFechaHora">--/--/---- --:--:--</span></div>
+            <div class="meta-row"><strong>Atendido por:</strong> <span id="rcbAtendidoPor">Cajero</span></div>
+            <div class="meta-row"><strong>Cliente:</strong> <span id="rcbCliente">General</span></div>
+            <div id="rcbClienteExtra" style="display: none;"></div>
+        </div>
+
+        <!-- Divisor sólido -->
+        <div class="divider-solid"></div>
+
+        <!-- Encabezados de Columna -->
+        <div class="table-header">
+            <span>CANT&nbsp;&nbsp;PRODUCTO</span>
+            <span>TOTAL</span>
+        </div>
+
+        <!-- Divisor punteado -->
+        <div class="divider-dashed"></div>
+
+        <!-- Lista de productos vendidos -->
+        <div id="rcbItemsContainer">
+            <div class="text-center py-3" style="font-style: italic; color: #64748b;">Cargando recibo...</div>
+        </div>
+
+        <!-- Divisor sólido -->
+        <div class="divider-solid"></div>
+
+        <!-- Totales de Venta -->
+        <div class="meta-section">
+            <div class="total-row">
+                <span>SUBTOTAL:</span>
+                <strong id="rcbSubtotal">$ 0</strong>
+            </div>
+            <div class="divider-dashed" style="margin: 5px 0;"></div>
+            <div class="total-row total-final">
+                <span>TOTAL PAGADO:</span>
+                <span id="rcbTotal">$ 0</span>
+            </div>
+        </div>
+
+        <!-- Desglose de Forma de Pago -->
+        <div class="payment-box">
+            <div class="payment-title">DETALLE DE PAGO</div>
+            <div id="rcbDesglosePago">
+                <!-- Desglose de efectivo, tarjeta, transferencia -->
+            </div>
+        </div>
+
+        <!-- Divisor sólido -->
+        <div class="divider-solid"></div>
+
+        <!-- Pie -->
+        <div class="footer-text" id="rcbPie">
+            -- ¡GRACIAS POR SU COMPRA! --<br>
+            <small style="font-weight: normal; font-size: 11px;">Esperamos que vuelva pronto</small>
         </div>
     </div>
 
+    <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="config.js"></script>
-    <script src="js/supabaseClient.js"></script>
-    <script src="js/db.js"></script>
+    <script src="config.js?v=1.2"></script>
+    <script src="js/supabaseClient.js?v=1.2"></script>
+    <script src="js/db.js?v=1.2"></script>
+
     <script>
+        let autoImpresionEjecutada = false;
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function numberFormat(val) {
+            return Number(val || 0).toLocaleString('es-CO');
+        }
+
+        function formatearFechaHora(fechaIso) {
+            const d = fechaIso ? new Date(fechaIso) : new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const dia = pad(d.getDate());
+            const mes = pad(d.getMonth() + 1);
+            const anio = d.getFullYear();
+            const hora = pad(d.getHours());
+            const min = pad(d.getMinutes());
+            const seg = pad(d.getSeconds());
+            return `${dia}/${mes}/${anio}<br>${hora}:${min}:${seg}`;
+        }
+
+        function ejecutarImpresion() {
+            window.focus();
+            setTimeout(() => {
+                window.print();
+            }, 50);
+        }
+
+        function renderizarReciboDOM(p, conf) {
+            // Configuración del Restaurante
+            const nombreRest = conf?.nombre_restaurante || localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
+            document.getElementById('rcbNombreRestaurante').textContent = nombreRest;
+
+            if (conf?.nit) document.getElementById('rcbNit').textContent = 'NIT: ' + conf.nit;
+            if (conf?.direccion) document.getElementById('rcbDireccion').textContent = conf.direccion;
+            if (conf?.telefono) document.getElementById('rcbTelefono').textContent = 'Tel: ' + conf.telefono;
+
+            // Destino grande enmarcado
+            const destinoBox = document.getElementById('rcbDestinoGrande');
+            if (p.tipo_pedido === 'mesa') {
+                const numMesa = p.mesa_numero || p.mesas?.numero || '';
+                destinoBox.textContent = numMesa ? `MESA  ${numMesa}` : 'SALÓN';
+            } else if (p.tipo_pedido === 'llevar') {
+                destinoBox.textContent = 'PARA LLEVAR';
+            } else if (p.tipo_pedido === 'domicilio') {
+                destinoBox.textContent = 'DOMICILIO';
+            } else {
+                destinoBox.textContent = 'VENTA MOSTRADOR';
+            }
+
+            // Metadatos
+            document.getElementById('rcbPedidoId').textContent = '#' + (p.id || '--');
+            document.getElementById('rcbFechaHora').innerHTML = formatearFechaHora(p.fecha_hora || p.creado_en);
+            document.getElementById('rcbAtendidoPor').textContent = p.atendido_por || p.usuarios?.nombre || 'Administrador General';
+            document.getElementById('rcbCliente').textContent = p.cliente_nombre || 'Cliente General';
+
+            // Extra cliente
+            const extraDiv = document.getElementById('rcbClienteExtra');
+            let extraHtml = '';
+            if (p.telefono_cliente) extraHtml += `<div class="meta-row"><strong>Teléfono:</strong> ${escapeHtml(p.telefono_cliente)}</div>`;
+            if (p.direccion_entrega) extraHtml += `<div class="meta-row"><strong>Dirección:</strong> ${escapeHtml(p.direccion_entrega)}</div>`;
+            if (extraHtml) {
+                extraDiv.innerHTML = extraHtml;
+                extraDiv.style.display = 'block';
+            } else {
+                extraDiv.style.display = 'none';
+            }
+
+            // Items
+            const itemsContainer = document.getElementById('rcbItemsContainer');
+            const items = p.items || p.pedido_detalles || [];
+            let subtotalCalc = 0;
+
+            if (items.length === 0) {
+                itemsContainer.innerHTML = '<div class="text-center py-2" style="font-style: italic;">Sin productos</div>';
+            } else {
+                let html = '';
+                items.forEach(it => {
+                    const cant = it.cantidad || 1;
+                    const prec = parseFloat(it.precio || it.precio_unitario || 0);
+                    const sub = parseFloat(it.subtotal || (cant * prec) || 0);
+                    subtotalCalc += sub;
+
+                    const prodNombre = it.nombre || it.productos?.nombre || 'Producto';
+                    let detalleHtml = '';
+                    if (it.sabores) {
+                        const sabText = Array.isArray(it.sabores) ? it.sabores.join(', ') : it.sabores;
+                        detalleHtml += `<div>• Sabores: ${escapeHtml(sabText)}</div>`;
+                    }
+
+                    html += `
+                        <div class="item-row">
+                            <div class="item-main">
+                                <span class="item-name">[${cant}] ${escapeHtml(prodNombre.toUpperCase())}</span>
+                                <span>$ ${numberFormat(sub)}</span>
+                            </div>
+                            ${detalleHtml ? `<div class="item-detail-box">${detalleHtml}</div>` : ''}
+                        </div>
+                    `;
+                });
+                itemsContainer.innerHTML = html;
+            }
+
+            const total = p.total ? parseFloat(p.total) : subtotalCalc;
+            document.getElementById('rcbSubtotal').textContent = '$ ' + numberFormat(p.subtotal ? parseFloat(p.subtotal) : total);
+            document.getElementById('rcbTotal').textContent = '$ ' + numberFormat(total);
+
+            // Desglose de Pago
+            const desgloseBox = document.getElementById('rcbDesglosePago');
+            const pEf = parseFloat(p.pago_efectivo || 0);
+            const pTar = parseFloat(p.pago_tarjeta || 0);
+            const pTrf = parseFloat(p.pago_transferencia || 0);
+            const sumaPagos = pEf + pTar + pTrf;
+            const cambio = (pEf > 0 && sumaPagos > total) ? (sumaPagos - total) : 0;
+
+            let pagoHtml = '';
+            if (pEf > 0) {
+                pagoHtml += `<div class="total-row"><span>• Efectivo:</span><strong>$ ${numberFormat(pEf)}</strong></div>`;
+            }
+            if (pTar > 0) {
+                pagoHtml += `<div class="total-row"><span>• Tarjeta:</span><strong>$ ${numberFormat(pTar)}</strong></div>`;
+            }
+            if (pTrf > 0) {
+                pagoHtml += `<div class="total-row"><span>• Transferencia / QR:</span><strong>$ ${numberFormat(pTrf)}</strong></div>`;
+            }
+
+            if (!pagoHtml) {
+                const metodo = (p.metodo_pago || 'Efectivo').toUpperCase();
+                pagoHtml = `<div class="total-row"><span>• Método:</span><strong>${escapeHtml(metodo)}</strong></div>`;
+            }
+
+            if (cambio > 0) {
+                pagoHtml += `<div class="total-row" style="border-top: 1px dashed #94a3b8; margin-top: 4px; padding-top: 3px; font-weight: bold;">
+                    <span>• Cambio / Vuelto:</span>
+                    <span>$ ${numberFormat(cambio)}</span>
+                </div>`;
+            }
+
+            desgloseBox.innerHTML = pagoHtml;
+
+            if (conf?.pie_factura) {
+                document.getElementById('rcbPie').innerHTML = `${escapeHtml(conf.pie_factura)}<br><small style="font-weight: normal; font-size: 11px;">Vuelva pronto</small>`;
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const id = urlParams.get('id');
-            if (!id) return;
+            const autoPrint = urlParams.get('auto') === 'true' || urlParams.get('autoprint') === 'true';
 
-            const conf = await DB.obtenerConfiguracion();
-            if (conf) {
-                document.getElementById('rcbNombreRestaurante').textContent = conf.nombre_restaurante || 'PosRestaurante';
-                document.getElementById('rcbNit').textContent = 'NIT: ' + (conf.nit || '');
-                document.getElementById('rcbDireccion').textContent = conf.direccion || '';
-                document.getElementById('rcbTelefono').textContent = 'Tel: ' + (conf.telefono || '');
-                document.getElementById('rcbPie').textContent = conf.pie_factura || '¡Gracias por su compra!';
+            let data = null;
+            let conf = null;
+
+            // 1. Obtener configuración
+            try {
+                conf = await DB.obtenerConfiguracion();
+            } catch (e) {
+                console.warn('Error config:', e);
             }
 
-            const p = await DB.obtenerPedidoPorId(id);
-            if (!p) return;
+            // 2. Intentar leer desde sessionStorage
+            if (id) {
+                try {
+                    const raw = sessionStorage.getItem('recibo_pago_' + id);
+                    if (raw) data = JSON.parse(raw);
+                } catch (e) {}
+            }
 
-            document.getElementById('rcbPedidoId').textContent = '#' + p.id;
-            document.getElementById('rcbFecha').textContent = new Date(p.creado_en).toLocaleString();
-            document.getElementById('rcbCliente').textContent = p.cliente_nombre || 'General';
+            // 3. Fallback a Supabase
+            if (!data && id) {
+                try {
+                    data = await DB.obtenerPedidoPorId(id);
+                } catch (err) {
+                    console.error('Error cargando recibo:', err);
+                }
+            }
 
-            let dest = 'Salón - ' + (p.mesas?.numero || 'Mesa');
-            if (p.tipo_pedido === 'llevar') dest = 'Para Llevar';
-            if (p.tipo_pedido === 'domicilio') dest = 'Domicilio (' + (p.direccion_entrega || '') + ')';
-            document.getElementById('rcbDestino').textContent = dest;
+            if (!data) {
+                document.getElementById('rcbNombreRestaurante').textContent = 'Error: Recibo no encontrado';
+                document.getElementById('rcbItemsContainer').innerHTML = '<div style="color:red; text-align:center; padding: 20px;">No se pudo cargar el recibo.</div>';
+                return;
+            }
 
-            let html = '';
-            (p.pedido_detalles || []).forEach(d => {
-                html += `
-                    <tr>
-                        <td>
-                            <b>${d.cantidad}x</b> ${d.productos?.nombre || 'Ítem'}
-                            ${d.sabores ? `<br><small style="color: #444;">${d.sabores}</small>` : ''}
-                        </td>
-                        <td class="text-end">$ ${parseFloat(d.precio_unitario).toLocaleString()}</td>
-                        <td class="text-end">$ ${parseFloat(d.subtotal).toLocaleString()}</td>
-                    </tr>
-                `;
-            });
-            document.getElementById('rcbItemsBody').innerHTML = html;
+            renderizarReciboDOM(data, conf);
 
-            document.getElementById('rcbSubtotal').textContent = '$ ' + parseFloat(p.subtotal).toLocaleString();
-            document.getElementById('rcbTotal').textContent = '$ ' + parseFloat(p.total).toLocaleString();
-            document.getElementById('rcbMetodo').textContent = (p.metodo_pago || 'Efectivo').toUpperCase();
-
-            // Auto imprimir
-            setTimeout(() => { window.print(); }, 500);
+            if (autoPrint && !autoImpresionEjecutada) {
+                autoImpresionEjecutada = true;
+                requestAnimationFrame(() => {
+                    setTimeout(() => {
+                        ejecutarImpresion();
+                    }, 200);
+                });
+            }
         });
     </script>
 </body>
