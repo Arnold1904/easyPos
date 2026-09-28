@@ -524,6 +524,13 @@ function limpiarComanda() {
     });
 }
 
+function irAComandaMobile() {
+    const card = document.getElementById('cardComanda');
+    if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
 function renderComanda() {
     const emptyBox = document.getElementById('comandaEmptyState');
     const itemsContainer = document.getElementById('comandaItemsContainer');
@@ -531,6 +538,9 @@ function renderComanda() {
     const cantBadge = document.getElementById('lblComandaCantItems');
     const lblTotal = document.getElementById('lblComandaTotal');
     const btnEnviar = document.getElementById('btnEnviarComanda');
+    const mobBar = document.getElementById('mobileComandaBar');
+    const mobCant = document.getElementById('lblMobileCantText');
+    const mobTot = document.getElementById('lblMobileTotal');
 
     if (!emptyBox || !itemsContainer || !list) return;
 
@@ -541,6 +551,11 @@ function renderComanda() {
         if (cantBadge) cantBadge.textContent = '0 productos';
         if (lblTotal) lblTotal.textContent = `${MONEDA} 0`;
         if (btnEnviar) btnEnviar.disabled = true;
+
+        if (mobBar) {
+            mobBar.classList.add('d-none');
+            mobBar.classList.remove('d-flex');
+        }
         return;
     }
 
@@ -557,7 +572,7 @@ function renderComanda() {
         cantTotal += it.cantidad;
 
         html += `
-            <div class="p-3 border-bottom d-flex flex-column gap-1 bg-white">
+            <div class="comanda-item-row p-2 px-3 border-bottom d-flex flex-column gap-1">
                 <div class="d-flex align-items-center justify-content-between">
                     <strong class="text-dark small text-truncate" style="max-width: 175px;">${escapeHtml(it.nombre)}</strong>
                     <span class="small fw-bold text-dark">${MONEDA} ${numberFormat(itemTot)}</span>
@@ -587,6 +602,14 @@ function renderComanda() {
     if (cantBadge) cantBadge.textContent = `${cantTotal} producto(s)`;
     if (lblTotal) lblTotal.textContent = `${MONEDA} ${numberFormat(total)}`;
     if (btnEnviar) btnEnviar.disabled = false;
+
+    // Actualizar barra flotante para móviles/tablets
+    if (mobBar) {
+        mobBar.classList.remove('d-none');
+        mobBar.classList.add('d-flex');
+        if (mobCant) mobCant.textContent = `${cantTotal}`;
+        if (mobTot) mobTot.textContent = `${MONEDA} ${numberFormat(total)}`;
+    }
 }
 
 async function enviarComandaACocina() {

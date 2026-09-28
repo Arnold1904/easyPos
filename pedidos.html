@@ -89,7 +89,7 @@
 
                     <!-- Columna Derecha: Ticket / Comanda Activa -->
                     <div class="col-12 col-xl-4 col-lg-5">
-                        <div class="card border-0 shadow-sm rounded-4 position-sticky" style="top: 85px;">
+                        <div class="card border-0 shadow-sm rounded-4 comanda-sticky-card" id="cardComanda">
                             <!-- Header de Comanda con Botón Limpiar -->
                             <div class="card-header bg-transparent border-bottom p-3 d-flex justify-content-between align-items-center">
                                 <div class="d-flex align-items-center gap-2">
@@ -105,84 +105,108 @@
                             </div>
 
                             <div class="card-body p-3">
-                                <!-- Selector de Tipo de Pedido (Mesa / Llevar / Domicilio) -->
-                                <div class="d-flex gap-2 p-1 bg-light rounded-3 mb-3">
-                                    <button type="button" class="btn btn-order-type flex-fill active" id="btnTipoMesa" onclick="cambiarTipoPedido('mesa')">
-                                        <i class="fa-solid fa-chair me-1"></i> Mesa
-                                    </button>
-                                    <button type="button" class="btn btn-order-type flex-fill" id="btnTipoLlevar" onclick="cambiarTipoPedido('llevar')">
-                                        <i class="fa-solid fa-bag-shopping me-1"></i> Llevar
-                                    </button>
-                                    <button type="button" class="btn btn-order-type flex-fill" id="btnTipoDom" onclick="cambiarTipoPedido('domicilio')">
-                                        <i class="fa-solid fa-motorcycle me-1"></i> Domicilio
-                                    </button>
-                                </div>
+                                <!-- SECCIÓN SUPERIOR: Opciones del pedido (Compacta y Fija) -->
+                                <div class="comanda-top-section">
+                                    <!-- Selector de Tipo de Pedido (Mesa / Llevar / Domicilio) -->
+                                    <div class="d-flex gap-2 p-1 bg-light rounded-3 mb-2">
+                                        <button type="button" class="btn btn-order-type flex-fill active" id="btnTipoMesa" onclick="cambiarTipoPedido('mesa')">
+                                            <i class="fa-solid fa-chair me-1"></i> Mesa
+                                        </button>
+                                        <button type="button" class="btn btn-order-type flex-fill" id="btnTipoLlevar" onclick="cambiarTipoPedido('llevar')">
+                                            <i class="fa-solid fa-bag-shopping me-1"></i> Llevar
+                                        </button>
+                                        <button type="button" class="btn btn-order-type flex-fill" id="btnTipoDom" onclick="cambiarTipoPedido('domicilio')">
+                                            <i class="fa-solid fa-motorcycle me-1"></i> Domicilio
+                                        </button>
+                                    </div>
 
-                                <!-- Mesa Asignada -->
-                                <div id="secCamposMesa" class="mb-3">
-                                    <label class="form-label small fw-semibold text-secondary mb-1">Mesa asignada:</label>
-                                    <select class="form-select py-2 rounded-3" id="comandaMesaSelect"></select>
-                                    <div id="bannerMesaOcupada" class="alert alert-warning py-2 px-3 mt-2 mb-0 d-none" style="font-size: 0.82rem; border-radius: 8px;">
-                                        <div class="d-flex align-items-center gap-1 fw-bold text-dark">
-                                            <i class="fa-solid fa-circle-exclamation text-warning"></i>
-                                            <span>Mesa con Cuenta Activa</span>
+                                    <!-- Mesa Asignada -->
+                                    <div id="secCamposMesa" class="mb-2">
+                                        <label class="form-label small fw-semibold text-secondary mb-1">Mesa asignada:</label>
+                                        <select class="form-select py-1.5 rounded-3" id="comandaMesaSelect"></select>
+                                        <div id="bannerMesaOcupada" class="alert alert-warning py-1.5 px-3 mt-1.5 mb-0 d-none" style="font-size: 0.8rem; border-radius: 8px;">
+                                            <div class="d-flex align-items-center gap-1 fw-bold text-dark">
+                                                <i class="fa-solid fa-circle-exclamation text-warning"></i>
+                                                <span>Mesa con Cuenta Activa</span>
+                                            </div>
+                                            <div class="mt-0.5 text-muted small" id="txtBannerMesaOcupada">
+                                                Los nuevos platos se anexarán automáticamente a la cuenta existente.
+                                            </div>
                                         </div>
-                                        <div class="mt-1 text-muted" id="txtBannerMesaOcupada">
-                                            Los nuevos platos se anexarán automáticamente a la cuenta existente.
+                                    </div>
+
+                                    <!-- Referencia o Nombre del Cliente -->
+                                    <div class="mb-2">
+                                        <input type="text" class="form-control py-1.5 rounded-3" id="inputClienteRef" placeholder="Nombre de cliente o referencia (Opcional)">
+                                    </div>
+
+                                    <!-- Campos adicionales para Llevar / Domicilio -->
+                                    <div id="secCamposExtraLlevar" class="mb-2" style="display: none;">
+                                        <input type="text" class="form-control form-control-sm mb-1.5 rounded-3" id="inputTelLlevar" placeholder="Teléfono de contacto (Opcional)">
+                                    </div>
+
+                                    <div id="secCamposExtraDom" class="mb-2" style="display: none;">
+                                        <input type="text" class="form-control form-control-sm mb-1.5 rounded-3" id="inputTelDom" placeholder="Teléfono de contacto *">
+                                        <input type="text" class="form-control form-control-sm rounded-3" id="inputDirDomicilio" placeholder="Dirección de entrega *">
+                                    </div>
+                                </div>
+
+                                <!-- SECCIÓN CENTRAL: Items de Comanda (Área scrolleable dinámica) -->
+                                <div class="comanda-items-wrapper">
+                                    <!-- Estado Vacío de la Comanda -->
+                                    <div id="comandaEmptyState" class="comanda-empty-box border rounded-3">
+                                        <div class="comanda-empty-icon">
+                                            <i class="fa-solid fa-bag-shopping"></i>
                                         </div>
+                                        <h6 class="fw-bold mb-1 text-dark" style="font-size: 0.95rem;">Comanda vacía</h6>
+                                        <p class="text-secondary small mb-0">Haz clic en los platos o bebidas del catálogo para agregarlos.</p>
+                                    </div>
+
+                                    <!-- Lista de Productos en la Comanda (Cuando hay ítems) -->
+                                    <div id="comandaItemsContainer" class="border rounded-3 overflow-hidden" style="display: none;">
+                                        <div id="comandaItemsList"></div>
                                     </div>
                                 </div>
 
-                                <!-- Referencia o Nombre del Cliente -->
-                                <div class="mb-3">
-                                    <input type="text" class="form-control py-2 rounded-3" id="inputClienteRef" placeholder="Nombre de cliente o referencia (Opcional)">
-                                </div>
-
-                                <!-- Campos adicionales para Llevar / Domicilio -->
-                                <div id="secCamposExtraLlevar" class="mb-3" style="display: none;">
-                                    <input type="text" class="form-control form-control-sm mb-2 rounded-3" id="inputTelLlevar" placeholder="Teléfono de contacto (Opcional)">
-                                </div>
-
-                                <div id="secCamposExtraDom" class="mb-3" style="display: none;">
-                                    <input type="text" class="form-control form-control-sm mb-2 rounded-3" id="inputTelDom" placeholder="Teléfono de contacto *">
-                                    <input type="text" class="form-control form-control-sm rounded-3" id="inputDirDomicilio" placeholder="Dirección de entrega *">
-                                </div>
-
-                                <!-- Estado Vacío de la Comanda -->
-                                <div id="comandaEmptyState" class="comanda-empty-box border rounded-4 mb-3">
-                                    <div class="comanda-empty-icon">
-                                        <i class="fa-solid fa-bag-shopping"></i>
+                                <!-- SECCIÓN INFERIOR: Totales, Notas y Botón Confirmar (Siempre fija y visible) -->
+                                <div class="comanda-footer-section">
+                                    <!-- Resumen de Total -->
+                                    <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                                        <div>
+                                            <span class="fw-bold text-dark fs-5">Total:</span>
+                                            <span class="badge bg-light text-secondary border ms-1" id="lblComandaCantItems">0 productos</span>
+                                        </div>
+                                        <strong class="fs-2 fw-bold" style="color: #10b981;" id="lblComandaTotal">$ 0</strong>
                                     </div>
-                                    <h6 class="fw-bold mb-1 text-dark">Comanda vacía</h6>
-                                    <p class="text-secondary small mb-0">Haz clic en los platos o bebidas del catálogo para agregarlos.</p>
-                                </div>
 
-                                <!-- Lista de Productos en la Comanda (Cuando hay ítems) -->
-                                <div id="comandaItemsContainer" class="border rounded-4 mb-3 overflow-auto" style="display: none; max-height: 280px;">
-                                    <div id="comandaItemsList"></div>
-                                </div>
-
-                                <!-- Resumen de Total -->
-                                <div class="d-flex justify-content-between align-items-center mb-3 px-1">
-                                    <div>
-                                        <span class="fw-bold text-dark fs-5">Total:</span>
-                                        <span class="badge bg-light text-secondary border ms-1" id="lblComandaCantItems">0 productos</span>
+                                    <!-- Notas de Cocina / Barra -->
+                                    <div class="mb-2">
+                                        <textarea class="form-control rounded-3" id="inputNotasGenerales" rows="1" placeholder="Notas para cocina / barra (ej. sin cebolla)..." style="resize: none;"></textarea>
                                     </div>
-                                    <strong class="fs-2 fw-bold" style="color: #10b981;" id="lblComandaTotal">$ 0</strong>
-                                </div>
 
-                                <!-- Notas de Cocina / Barra -->
-                                <div class="mb-3">
-                                    <textarea class="form-control rounded-3" id="inputNotasGenerales" rows="2" placeholder="Notas para cocina / barra (ej. sin cebolla, bebidas primero)..."></textarea>
+                                    <!-- Botón de Confirmar Pedido -->
+                                    <button type="button" class="btn w-100 py-2.5 text-white fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm" style="background-color: #10b981; border: none; border-radius: 12px; font-size: 1.02rem;" id="btnEnviarComanda" onclick="enviarComandaACocina()" disabled>
+                                        <i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina
+                                    </button>
                                 </div>
-
-                                <!-- Botón de Confirmar Pedido -->
-                                <button type="button" class="btn w-100 py-3 text-white fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm" style="background-color: #10b981; border: none; border-radius: 12px; font-size: 1.05rem;" id="btnEnviarComanda" onclick="enviarComandaACocina()" disabled>
-                                    <i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina
-                                </button>
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Barra Flotante Inferior para Móviles/Tablets (Visible solo en pantallas pequeñas con productos) -->
+                <div id="mobileComandaBar" class="d-lg-none position-fixed bottom-0 start-0 end-0 bg-white border-top shadow-lg p-2.5 px-3 z-3 d-none align-items-center justify-content-between" style="box-shadow: 0 -4px 20px rgba(0,0,0,0.15) !important;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary rounded-pill px-2.5 py-1.5 fs-6" id="lblMobileCantText">0</span>
+                        <div>
+                            <div class="text-secondary" style="font-size: 0.72rem; line-height: 1;">Total Comanda</div>
+                            <strong class="text-success fs-5 fw-bold" id="lblMobileTotal">$ 0</strong>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-success fw-bold px-3 py-2 rounded-3 d-flex align-items-center gap-2 shadow-sm" onclick="irAComandaMobile()">
+                        <span>Ver Comanda</span>
+                        <i class="fa-solid fa-arrow-down"></i>
+                    </button>
                 </div>
             </main>
         </div>

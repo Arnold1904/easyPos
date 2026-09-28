@@ -59,7 +59,7 @@ const DB = {
                 usuarios ( id, nombre ),
                 pedido_detalles (
                     id, cantidad, precio_unitario, subtotal, sabores, notas,
-                    productos ( id, nombre )
+                    productos ( id, nombre, precio )
                 )
             `)
             .eq('tipo_pedido', 'mesa')
@@ -106,7 +106,7 @@ const DB = {
                 usuarios ( id, nombre ),
                 pedido_detalles (
                     id, cantidad, precio_unitario, subtotal, sabores, notas,
-                    productos ( id, nombre )
+                    productos ( id, nombre, precio )
                 )
             `)
             .eq('tipo_pedido', 'mesa')
@@ -758,9 +758,10 @@ const DB = {
             .select(`
                 *,
                 mesas ( id, numero ),
+                usuarios ( id, nombre ),
                 pedido_detalles (
                     id, cantidad, precio_unitario, subtotal, sabores, notas,
-                    productos ( id, nombre )
+                    productos ( id, nombre, precio )
                 )
             `)
             .in('estado', ['abierto', 'en_preparacion', 'servido'])
@@ -787,7 +788,7 @@ const DB = {
                 usuarios ( id, nombre ),
                 pedido_detalles (
                     id, cantidad, precio_unitario, subtotal, sabores, notas,
-                    productos ( id, nombre )
+                    productos ( id, nombre, precio )
                 )
             `)
             .eq('id', id)
@@ -802,8 +803,65 @@ const DB = {
     async obtenerTurnoActivo() {
         const sb = window.getSupabase();
         if (!sb) return null;
-        const { data } = await sb.from('turnos_caja').select('*').eq('estado', 'abierta').order('id', { ascending: false }).limit(1).maybeSingle();
+        const { data } = await sb
+            .from('turnos_caja')
+            .select('*, usuarios ( id, nombre )')
+            .eq('estado', 'abierta')
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
         return data || null;
+    },
+
+    async obtenerResumenCaja() {
+        const sb = window.getSupabase();
+        if (!sb) return null;
+
+        const turno = await this.obtenerTurnoActivo();
+        if (!turno) return { turno: null, montoBase: 0, ventasTotal: 0, ventasEf: 0, ventasTar: 0, ventasTrf: 0, gastosTotal: 0, efectivoEnCaja: 0 };
+
+        try {
+            const { data: pedidos } = await sb
+                .from('pedidos')
+                .select('total, pago_efectivo, pago_tarjeta, pago_transferencia')
+                .eq('turno_id', turno.id)
+                .eq('estado', 'pagado');
+
+            let ventasTotal = 0, ventasEf = 0, ventasTar = 0, ventasTrf = 0;
+            (pedidos || []).forEach(p => {
+                ventasTotal += parseFloat(p.total || 0);
+                ventasEf += parseFloat(p.pago_efectivo || 0);
+                ventasTar += parseFloat(p.pago_tarjeta || 0);
+                ventasTrf += parseFloat(p.pago_transferencia || 0);
+            });
+
+            const { data: gastos } = await sb
+                .from('gastos_caja')
+                .select('monto')
+                .eq('turno_id', turno.id);
+
+            let gastosTotal = 0;
+            (gastos || []).forEach(g => {
+                gastosTotal += parseFloat(g.monto || 0);
+            });
+
+            const montoBase = parseFloat(turno.monto_inicial || 0);
+            const efectivoEnCaja = montoBase + ventasEf - gastosTotal;
+
+            return {
+                turno,
+                montoBase,
+                ventasTotal,
+                ventasEf,
+                ventasTar,
+                ventasTrf,
+                gastosTotal,
+                efectivoEnCaja
+            };
+        } catch (e) {
+            console.error('[DB Resumen Caja]', e);
+            return { turno, montoBase: parseFloat(turno.monto_inicial || 0), ventasTotal: 0, ventasEf: 0, ventasTar: 0, ventasTrf: 0, gastosTotal: 0, efectivoEnCaja: parseFloat(turno.monto_inicial || 0) };
+        }
     },
 
     async abrirTurno(montoInicial, usuarioId) {

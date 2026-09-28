@@ -1297,30 +1297,259 @@ body {
     color: #ffffff !important;
 }
 
+/* ==========================================================================
+   PANEL DE COMANDA: 100% VISIBLE, ESTÁTICO Y ADAPTABLE (RESPONSIVE)
+   ========================================================================== */
+.comanda-sticky-card {
+    transition: all 0.2s ease;
+}
+
+@media (min-width: 992px) {
+    .comanda-sticky-card {
+        position: sticky !important;
+        top: 80px !important;
+        height: calc(100vh - 100px) !important;
+        max-height: calc(100vh - 100px) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
+
+    .comanda-sticky-card .card-header {
+        flex: 0 0 auto !important;
+        padding: 10px 14px !important;
+    }
+
+    .comanda-sticky-card .card-body {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+        padding: 12px 14px !important;
+    }
+
+    .comanda-top-section {
+        flex: 0 0 auto !important;
+    }
+
+    .comanda-items-wrapper {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        scrollbar-width: thin;
+        margin-bottom: 8px !important;
+        padding-right: 2px;
+    }
+
+    .comanda-footer-section {
+        flex: 0 0 auto !important;
+        margin-top: auto !important;
+        padding-top: 10px !important;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+    }
+
+    [data-bs-theme="dark"] .comanda-footer-section {
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+}
+
+/* Pantallas medianas o laptops de baja altura (<= 820px) */
+@media (min-width: 992px) and (max-height: 820px) {
+    .comanda-sticky-card {
+        top: 75px !important;
+        height: calc(100vh - 85px) !important;
+        max-height: calc(100vh - 85px) !important;
+    }
+
+    .comanda-sticky-card .card-header {
+        padding: 8px 12px !important;
+    }
+
+    .comanda-sticky-card .card-body {
+        padding: 8px 10px !important;
+    }
+
+    .comanda-top-section .btn-order-type {
+        padding: 5px 8px !important;
+        font-size: 0.82rem !important;
+    }
+
+    .comanda-top-section .form-select,
+    .comanda-top-section .form-control {
+        padding: 4px 8px !important;
+        font-size: 0.84rem !important;
+    }
+
+    .comanda-top-section label {
+        font-size: 0.78rem !important;
+        margin-bottom: 2px !important;
+    }
+
+    .comanda-top-section .mb-3,
+    .comanda-top-section .mb-2 {
+        margin-bottom: 6px !important;
+    }
+
+    .comanda-footer-section {
+        padding-top: 6px !important;
+    }
+
+    .comanda-footer-section #lblComandaTotal {
+        font-size: 1.45rem !important;
+    }
+
+    .comanda-footer-section textarea {
+        font-size: 0.82rem !important;
+        padding: 4px 8px !important;
+        height: 36px !important;
+        min-height: 36px !important;
+    }
+
+    .comanda-footer-section #btnEnviarComanda {
+        padding: 8px 12px !important;
+        font-size: 0.95rem !important;
+        border-radius: 10px !important;
+    }
+}
+
+/* Pantallas muy compactas en altura (<= 700px) */
+@media (min-width: 992px) and (max-height: 700px) {
+    .comanda-sticky-card {
+        top: 68px !important;
+        height: calc(100vh - 76px) !important;
+        max-height: calc(100vh - 76px) !important;
+    }
+
+    .comanda-top-section .mb-3,
+    .comanda-top-section .mb-2 {
+        margin-bottom: 4px !important;
+    }
+
+    .comanda-footer-section textarea {
+        height: 30px !important;
+        min-height: 30px !important;
+    }
+
+    .comanda-footer-section #btnEnviarComanda {
+        padding: 6px 10px !important;
+        font-size: 0.9rem !important;
+    }
+}
+
+/* Móviles y Tablets pequeñas (< 992px) */
+@media (max-width: 991.98px) {
+    .comanda-sticky-card {
+        margin-top: 1rem;
+    }
+
+    .comanda-items-wrapper {
+        max-height: 320px;
+        overflow-y: auto;
+    }
+}
+
+.comanda-item-row {
+    background-color: #ffffff;
+    transition: background-color 0.15s ease;
+}
+
+[data-bs-theme="dark"] .comanda-item-row {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .comanda-item-row strong {
+    color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .comanda-item-row span {
+    color: #cbd5e1 !important;
+}
+
 .comanda-empty-box {
-    padding: 40px 20px;
+    padding: 24px 16px;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     text-align: center;
+    height: 100%;
+    min-height: 120px;
 }
 
 .comanda-empty-icon {
-    width: 68px;
-    height: 68px;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
     background-color: #f1f5f9;
     display: flex;
     align-items: center;
     justify-content: center;
     color: #94a3b8;
-    font-size: 26px;
-    margin-bottom: 16px;
+    font-size: 20px;
+    margin-bottom: 8px;
 }
 
-[data-bs-theme="dark"] .comanda-empty-icon {
-    background-color: #334155;
-    color: #64748b;
+/* ==========================================================================
+   ESTILOS CAJA Y MODAL MULTIPAGOS
+   ========================================================================== */
+.btn-quick-pay {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border-width: 2px;
+}
+
+.btn-quick-pay:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.btn-quick-pay.active {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+#btnQuickEf.active {
+    background-color: #10b981 !important;
+    border-color: #10b981 !important;
+    color: #ffffff !important;
+}
+
+#btnQuickTar.active {
+    background-color: #2563eb !important;
+    border-color: #2563eb !important;
+    color: #ffffff !important;
+}
+
+#btnQuickTrf.active {
+    background-color: #06b6d4 !important;
+    border-color: #06b6d4 !important;
+    color: #ffffff !important;
+}
+
+#btnQuickMix.active {
+    background-color: #f59e0b !important;
+    border-color: #f59e0b !important;
+    color: #ffffff !important;
+}
+
+.filtro-caja-pill {
+    transition: all 0.15s ease;
+}
+
+.filtro-caja-pill.active {
+    background-color: #0f172a !important;
+    color: #ffffff !important;
+    border-color: #0f172a !important;
+}
+
+[data-bs-theme="dark"] .filtro-caja-pill.active {
+    background-color: #3b82f6 !important;
+    border-color: #3b82f6 !important;
+}
+
+[data-bs-theme="dark"] #boxBalanceCobro {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
 }
 
 /* ==========================================================================
