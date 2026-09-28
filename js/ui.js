@@ -195,6 +195,16 @@ const UI = {
                     backdrop.classList.remove('active');
                 });
             }
+
+            // Cerrar menú móvil al hacer clic en cualquier enlace de navegación
+            sidebarContainer.querySelectorAll('.sidebar-menu-link').forEach(link => {
+                link.addEventListener('click', () => {
+                    if (window.innerWidth < 992) {
+                        document.getElementById('sidebarNav')?.classList.remove('mobile-open');
+                        document.getElementById('sidebarBackdrop')?.classList.remove('active');
+                    }
+                });
+            });
         }
 
         // Renderizado del Topbar

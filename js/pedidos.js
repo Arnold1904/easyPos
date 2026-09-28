@@ -709,33 +709,33 @@ function renderProductos(productos) {
             : (tieneSabores ? `abrirModalSabores(${p.id})` : `agregarItemAComanda(${p.id})`);
 
         html += `
-            <div class="col-12 col-sm-6 col-md-4 col-xl-3">
+            <div class="col-6 col-sm-4 col-md-4 col-xl-3">
                 <div class="prod-catalog-card ${isAgotado ? 'agotado' : ''}" onclick="${clickAction}">
                     <div class="prod-img-box-modern">
                         ${p.imagen ? `<img src="${escapeHtml(p.imagen)}" alt="${escapeHtml(p.nombre)}" loading="lazy" onerror="manejarErrorImagenProducto(this)"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50 d-none img-fallback-icon"></i>` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
-                        <span class="position-absolute top-0 end-0 m-2 ${isAgotado ? 'badge-prod-agotado' : 'badge-prod-disp'} shadow-sm">
+                        <span class="position-absolute top-0 end-0 m-1.5 ${isAgotado ? 'badge-prod-agotado' : 'badge-prod-disp'} shadow-sm">
                             ${isAgotado ? 'Agotado' : 'Disponible'}
                         </span>
                     </div>
 
-                    <div class="p-3 d-flex flex-column flex-grow-1">
+                    <div class="p-2 p-sm-3 d-flex flex-column flex-grow-1">
                         <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
-                            <span class="badge bg-light text-secondary border small text-truncate" style="font-size: 0.68rem;">
+                            <span class="badge bg-light text-secondary border small text-truncate badge-cat-pill" style="font-size: 0.65rem;">
                                 ${escapeHtml(p.categoria_nombre || 'General')}
                             </span>
                             ${extraTag}
                         </div>
 
-                        <h6 class="fw-bold mb-2 text-dark text-truncate" title="${escapeHtml(p.nombre)}" style="font-size: 0.95rem;">
+                        <h6 class="fw-bold mb-1 text-dark prod-title-clamped" title="${escapeHtml(p.nombre)}">
                             ${escapeHtml(p.nombre)}
                         </h6>
 
-                        <div class="mt-auto d-flex align-items-center justify-content-between pt-2 border-top">
-                            <strong class="fs-6 text-dark fw-bold">
+                        <div class="mt-auto d-flex align-items-center justify-content-between pt-1.5 border-top">
+                            <strong class="text-dark fw-bold prod-price-text">
                                 ${MONEDA} ${numberFormat(p.precio)}
                             </strong>
                             <button type="button" class="btn-add-product-circle" title="Agregar a la comanda" onclick="event.stopPropagation(); ${clickAction};">
-                                <i class="fa-solid fa-layer-group"></i>
+                                <i class="fa-solid fa-plus"></i>
                             </button>
                         </div>
                     </div>
@@ -926,12 +926,20 @@ function limpiarComanda() {
     });
 }
 
-function irAComandaMobile() {
+function abrirComandaInteractive() {
+    const offcanvasEl = document.getElementById('comandaOffcanvas');
+    if (offcanvasEl && window.innerWidth < 992) {
+        const bsOffcanvas = bootstrap.Offcanvas.getOrCreateInstance(offcanvasEl);
+        bsOffcanvas.show();
+        return;
+    }
     const card = document.getElementById('cardComanda');
     if (card) {
         card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 }
+window.abrirComandaInteractive = abrirComandaInteractive;
+window.irAComandaMobile = abrirComandaInteractive;
 
 function renderComanda() {
     const emptyBox = document.getElementById('comandaEmptyState');
@@ -941,8 +949,10 @@ function renderComanda() {
     const lblTotal = document.getElementById('lblComandaTotal');
     const btnEnviar = document.getElementById('btnEnviarComanda');
     const mobBar = document.getElementById('mobileComandaBar');
-    const mobCant = document.getElementById('lblMobileCantText');
+    const mobCant = document.getElementById('lblMobileCantBadge') || document.getElementById('lblMobileCantText');
     const mobTot = document.getElementById('lblMobileTotal');
+    const headerBadge = document.getElementById('badgeHeaderComandaMobile');
+    const subTitleMobile = document.getElementById('lblComandaSubtitleMobile');
 
     if (!emptyBox || !itemsContainer || !list) return;
 
@@ -958,6 +968,8 @@ function renderComanda() {
             mobBar.classList.add('d-none');
             mobBar.classList.remove('d-flex');
         }
+        if (headerBadge) headerBadge.textContent = '0';
+        if (subTitleMobile) subTitleMobile.textContent = '0 productos';
         return;
     }
 
@@ -1005,13 +1017,15 @@ function renderComanda() {
     if (lblTotal) lblTotal.textContent = `${MONEDA} ${numberFormat(total)}`;
     if (btnEnviar) btnEnviar.disabled = false;
 
-    // Actualizar barra flotante para móviles/tablets
+    // Actualizar barra flotante y badge superior para móviles/tablets
     if (mobBar) {
         mobBar.classList.remove('d-none');
         mobBar.classList.add('d-flex');
-        if (mobCant) mobCant.textContent = `${cantTotal}`;
-        if (mobTot) mobTot.textContent = `${MONEDA} ${numberFormat(total)}`;
     }
+    if (mobCant) mobCant.textContent = `${cantTotal}`;
+    if (mobTot) mobTot.textContent = `${MONEDA} ${numberFormat(total)}`;
+    if (headerBadge) headerBadge.textContent = `${cantTotal}`;
+    if (subTitleMobile) subTitleMobile.textContent = `${cantTotal} producto(s) - ${MONEDA} ${numberFormat(total)}`;
 }
 
 async function enviarComandaACocina() {
@@ -1119,6 +1133,12 @@ async function enviarComandaACocina() {
 
         // ENVIAR A IMPRIMIR COMANDA DE COCINA INMEDIATAMENTE
         abrirVentanaImpresionComanda(pedidoId, esAnexo);
+
+        // Cerrar offcanvas interactivo en móviles
+        const offcanvasEl = document.getElementById('comandaOffcanvas');
+        if (offcanvasEl) {
+            bootstrap.Offcanvas.getInstance(offcanvasEl)?.hide();
+        }
 
         Swal.fire({
             title: esAnexo ? '¡Platos Anexados con Éxito!' : '¡Comanda Enviada a Cocina!',

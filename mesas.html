@@ -54,63 +54,63 @@
                     </div>
                 </div>
 
-                <!-- 4 Tarjetas KPI de Estado -->
-                <div class="row g-3 mb-4">
+                <!-- 4 Tarjetas KPI de Estado (2x2 en móvil) -->
+                <div class="row g-2 g-sm-3 mb-4">
                     <!-- Total Mesas -->
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card active-filter" data-filter="todas" style="cursor: pointer;" onclick="filtrarMesasPorEstado('todas', this)" title="Ver todas las mesas">
+                    <div class="col-6 col-md-3 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-2.5 p-sm-3 stat-card filter-pill-card active-filter" data-filter="todas" style="cursor: pointer;" onclick="filtrarMesasPorEstado('todas', this)" title="Ver todas las mesas">
                             <div class="d-flex align-items-center justify-content-between">
                                 <div>
-                                    <span class="text-secondary small fw-medium">Total Mesas</span>
-                                    <h2 class="fw-bold mb-0 text-dark mt-1" id="cntTotalMesas">0</h2>
+                                    <span class="text-secondary small fw-medium" style="font-size: 0.78rem;">Total Mesas</span>
+                                    <h2 class="fw-bold mb-0 text-dark mt-1 fs-3" id="cntTotalMesas">0</h2>
                                 </div>
-                                <div class="stat-icon-circle bg-blue-subtle text-primary">
-                                    <i class="fa-solid fa-chair fs-5"></i>
+                                <div class="stat-icon-circle bg-blue-subtle text-primary" style="width: 38px; height: 38px;">
+                                    <i class="fa-solid fa-chair fs-6"></i>
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Disponibles -->
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card" data-filter="disponible" style="cursor: pointer;" onclick="filtrarMesasPorEstado('disponible', this)" title="Filtrar disponibles">
+                    <div class="col-6 col-md-3 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-2.5 p-sm-3 stat-card filter-pill-card" data-filter="disponible" style="cursor: pointer;" onclick="filtrarMesasPorEstado('disponible', this)" title="Filtrar disponibles">
                             <div class="d-flex align-items-center justify-content-between">
                                 <div>
-                                    <span class="text-secondary small fw-medium">Disponibles</span>
-                                    <h2 class="fw-bold mb-0 mt-1" id="cntMesasDisp" style="color: #10b981;">0</h2>
+                                    <span class="text-secondary small fw-medium" style="font-size: 0.78rem;">Disponibles</span>
+                                    <h2 class="fw-bold mb-0 mt-1 fs-3" id="cntMesasDisp" style="color: #10b981;">0</h2>
                                 </div>
-                                <div class="stat-icon-circle bg-emerald-subtle" style="color: #059669;">
-                                    <i class="fa-solid fa-check fs-5"></i>
+                                <div class="stat-icon-circle bg-emerald-subtle" style="width: 38px; height: 38px; color: #059669;">
+                                    <i class="fa-solid fa-check fs-6"></i>
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Ocupadas -->
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card" data-filter="ocupada" style="cursor: pointer;" onclick="filtrarMesasPorEstado('ocupada', this)" title="Filtrar ocupadas">
+                    <div class="col-6 col-md-3 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-2.5 p-sm-3 stat-card filter-pill-card" data-filter="ocupada" style="cursor: pointer;" onclick="filtrarMesasPorEstado('ocupada', this)" title="Filtrar ocupadas">
                             <div class="d-flex align-items-center justify-content-between">
                                 <div>
-                                    <span class="text-secondary small fw-medium">Ocupadas</span>
-                                    <h2 class="fw-bold mb-0 mt-1" id="cntMesasOcup" style="color: #ef4444;">0</h2>
+                                    <span class="text-secondary small fw-medium" style="font-size: 0.78rem;">Ocupadas</span>
+                                    <h2 class="fw-bold mb-0 mt-1 fs-3" id="cntMesasOcup" style="color: #ef4444;">0</h2>
                                 </div>
-                                <div class="stat-icon-circle bg-rose-subtle" style="color: #dc2626;">
-                                    <i class="fa-solid fa-user-group fs-5"></i>
+                                <div class="stat-icon-circle bg-rose-subtle" style="width: 38px; height: 38px; color: #dc2626;">
+                                    <i class="fa-solid fa-user-group fs-6"></i>
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Reservadas -->
-                    <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm rounded-4 p-3 stat-card filter-pill-card" data-filter="reservada" style="cursor: pointer;" onclick="filtrarMesasPorEstado('reservada', this)" title="Filtrar reservadas">
+                    <div class="col-6 col-md-3 col-xl-3">
+                        <div class="card h-100 border-0 shadow-sm rounded-4 p-2.5 p-sm-3 stat-card filter-pill-card" data-filter="reservada" style="cursor: pointer;" onclick="filtrarMesasPorEstado('reservada', this)" title="Filtrar reservadas">
                             <div class="d-flex align-items-center justify-content-between">
                                 <div>
-                                    <span class="text-secondary small fw-medium">Reservadas</span>
-                                    <h2 class="fw-bold mb-0 mt-1" id="cntMesasRes" style="color: #d97706;">0</h2>
+                                    <span class="text-secondary small fw-medium" style="font-size: 0.78rem;">Reservadas</span>
+                                    <h2 class="fw-bold mb-0 mt-1 fs-3" id="cntMesasRes" style="color: #d97706;">0</h2>
                                 </div>
-                                <div class="stat-icon-circle bg-amber-subtle" style="color: #b45309;">
-                                    <i class="fa-solid fa-clock fs-5"></i>
+                                <div class="stat-icon-circle bg-amber-subtle" style="width: 38px; height: 38px; color: #b45309;">
+                                    <i class="fa-solid fa-clock fs-6"></i>
                                 </div>
                             </div>
                         </div>

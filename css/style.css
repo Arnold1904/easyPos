@@ -1437,15 +1437,79 @@ body {
     }
 }
 
-/* Móviles y Tablets pequeñas (< 992px) */
+/* ==========================================================================
+   OFFCANVAS INTERACTIVO DE COMANDA PARA TABLETS Y MÓVILES (< 992px)
+   ========================================================================== */
 @media (max-width: 991.98px) {
-    .comanda-sticky-card {
-        margin-top: 1rem;
+    .comanda-offcanvas-responsive.offcanvas-lg {
+        position: fixed !important;
+        bottom: 0 !important;
+        top: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        max-width: 440px !important;
+        z-index: 1055 !important;
+        visibility: hidden;
+        background-color: #ffffff;
+        transform: translateX(100%);
+        transition: transform 0.28s ease-in-out;
+        box-shadow: -5px 0 30px rgba(0, 0, 0, 0.25) !important;
+        display: flex !important;
+        flex-direction: column !important;
     }
 
-    .comanda-items-wrapper {
-        max-height: 320px;
-        overflow-y: auto;
+    .comanda-offcanvas-responsive.offcanvas-lg.show {
+        visibility: visible !important;
+        transform: none !important;
+    }
+
+    [data-bs-theme="dark"] .comanda-offcanvas-responsive.offcanvas-lg {
+        background-color: #0f172a !important;
+        border-left: 1px solid #334155 !important;
+    }
+
+    .comanda-offcanvas-responsive .comanda-sticky-card {
+        border-radius: 0 !important;
+        height: 100% !important;
+        max-height: 100vh !important;
+        display: flex !important;
+        flex-direction: column !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .comanda-offcanvas-responsive .card-header {
+        flex: 0 0 auto !important;
+        padding: 12px 16px !important;
+    }
+
+    .comanda-offcanvas-responsive .card-body {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        height: calc(100vh - 65px) !important;
+        overflow: hidden !important;
+        padding: 12px 14px !important;
+    }
+
+    .comanda-offcanvas-responsive .comanda-top-section {
+        flex: 0 0 auto !important;
+    }
+
+    .comanda-offcanvas-responsive .comanda-items-wrapper {
+        flex: 1 1 auto !important;
+        min-height: 120px !important;
+        max-height: none !important;
+        overflow-y: auto !important;
+        scrollbar-width: thin;
+        margin-bottom: 8px !important;
+    }
+
+    .comanda-offcanvas-responsive .comanda-footer-section {
+        flex: 0 0 auto !important;
+        margin-top: auto !important;
+        padding-top: 10px !important;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
     }
 }
 
@@ -1780,5 +1844,233 @@ body {
         -webkit-filter: grayscale(100%) contrast(130%);
     }
 }
+
+/* ==========================================================================
+   CARDS DE PRODUCTOS COMPACTAS PARA MÓVILES Y TABLETS (< 768px y < 576px)
+   ========================================================================== */
+@media (max-width: 576px) {
+    #gridProductos {
+        --bs-gutter-x: 0.5rem;
+        --bs-gutter-y: 0.5rem;
+    }
+
+    .prod-catalog-card {
+        border-radius: 12px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .prod-img-box-modern {
+        height: 88px;
+    }
+
+    .prod-img-box-modern .img-fallback-icon {
+        font-size: 1.4rem !important;
+    }
+
+    .badge-prod-disp, .badge-prod-agotado {
+        font-size: 0.58rem !important;
+        padding: 2px 5px !important;
+        margin: 4px !important;
+    }
+
+    .prod-catalog-card .p-2,
+    .prod-catalog-card .p-3 {
+        padding: 6px 8px !important;
+    }
+
+    .prod-title-clamped {
+        font-size: 0.78rem !important;
+        font-weight: 700 !important;
+        line-height: 1.15 !important;
+        margin-bottom: 2px !important;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        height: 27px;
+    }
+
+    .badge-cat-pill {
+        font-size: 0.58rem !important;
+        padding: 1px 4px !important;
+    }
+
+    .prod-price-text {
+        font-size: 0.82rem !important;
+        font-weight: 800 !important;
+    }
+
+    .btn-add-product-circle {
+        width: 26px !important;
+        height: 26px !important;
+        font-size: 0.72rem !important;
+        border-radius: 7px !important;
+    }
+
+    .category-pill {
+        padding: 5px 12px !important;
+        font-size: 0.78rem !important;
+        white-space: nowrap;
+    }
+}
+
+@media (min-width: 577px) and (max-width: 768px) {
+    #gridProductos {
+        --bs-gutter-x: 0.65rem;
+        --bs-gutter-y: 0.65rem;
+    }
+
+    .prod-img-box-modern {
+        height: 105px;
+    }
+
+    .prod-title-clamped {
+        font-size: 0.86rem !important;
+        height: 32px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+}
+
+/* ==========================================================================
+   BARRA FLOTANTE INFERIOR INTERACTIVA PARA MÓVILES (COMANDA)
+   ========================================================================== */
+#mobileComandaBar {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    background-color: rgba(255, 255, 255, 0.96) !important;
+    border-top: 1px solid rgba(0, 0, 0, 0.1) !important;
+    padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px)) !important;
+    z-index: 1040 !important;
+    transition: transform 0.25s ease;
+}
+
+[data-bs-theme="dark"] #mobileComandaBar {
+    background-color: rgba(15, 23, 42, 0.96) !important;
+    border-top-color: #334155 !important;
+}
+
+@media (max-width: 991.98px) {
+    main {
+        padding-bottom: 95px !important;
+    }
+}
+
+/* ==========================================================================
+   ADAPTACIONES RESPONSIVAS GENERALES (TABLETS Y CELULARES)
+   ========================================================================== */
+@media (max-width: 768px) {
+    .top-navbar {
+        height: 58px;
+        padding: 0 0.85rem;
+    }
+
+    #paginaTituloDisplay {
+        font-size: 1.05rem !important;
+        max-width: 140px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .btn-salir {
+        padding: 4px 8px !important;
+        font-size: 0.78rem !important;
+    }
+    .btn-salir span {
+        display: none;
+    }
+
+    /* Tablas scrolleables suavemente */
+    .table-responsive {
+        -webkit-overflow-scrolling: touch;
+        border-radius: 12px;
+    }
+
+    .table th, .table td {
+        white-space: nowrap;
+        font-size: 0.82rem;
+        padding: 0.5rem 0.6rem;
+    }
+
+    /* Paginadores centrados en móvil */
+    #paginadorVentasContainer,
+    #paginadorProductosContainer,
+    #paginadorStockContainer {
+        flex-direction: column !important;
+        align-items: center !important;
+        gap: 0.75rem !important;
+        text-align: center;
+    }
+}
+
+@media (max-width: 576px) {
+    .top-navbar {
+        height: 54px;
+        padding: 0 0.65rem;
+    }
+
+    #paginaTituloDisplay {
+        font-size: 0.95rem !important;
+        max-width: 120px;
+    }
+
+    /* KPIs compactos 2x2 */
+    .card-kpi {
+        padding: 0.75rem 0.85rem !important;
+    }
+
+    .card-kpi .kpi-value {
+        font-size: 1.25rem !important;
+    }
+
+    .card-kpi .kpi-label {
+        font-size: 0.7rem !important;
+    }
+
+    /* Modales adaptados a pantalla pequeña */
+    .modal-dialog {
+        margin: 0.5rem;
+    }
+
+    .modal-content {
+        border-radius: 16px !important;
+    }
+
+    .modal-header {
+        padding: 0.85rem 1rem !important;
+    }
+
+    .modal-body {
+        padding: 1rem !important;
+    }
+
+    .modal-footer {
+        padding: 0.75rem 1rem !important;
+    }
+
+    /* Salón y mesas en móvil */
+    .table-card-item {
+        padding: 0.5rem !important;
+    }
+
+    .table-card-item .table-number {
+        font-size: 1rem !important;
+    }
+
+    /* Filtros de inventario y ventas */
+    #toolbarFiltrosStock,
+    #toolbarFiltrosVentas {
+        width: 100% !important;
+    }
+
+    #toolbarFiltrosStock .input-group,
+    #toolbarFiltrosStock select {
+        width: 100% !important;
+    }
+}
+
 
 
