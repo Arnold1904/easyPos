@@ -287,6 +287,9 @@
     <div class="ticket" id="precuentaTicket">
         <!-- Encabezado -->
         <div class="text-center">
+            <div id="precuentaLogoContainer" style="display: none; text-align: center; margin-bottom: 6px;">
+                <img id="precuentaLogoImg" src="" alt="Logo" class="ticket-logo">
+            </div>
             <div class="header-stars">*** PRECUENTA ***</div>
             <div class="header-subtext">(Documento de control - No válido como factura)</div>
             <div class="header-empresa" id="txtRestauranteNombre">Pizzería La Jugada Master</div>
@@ -331,8 +334,8 @@
                 <span>SUBTOTAL CONSUMO:</span>
                 <strong id="txtSubtotal">$ 0</strong>
             </div>
-            <div class="total-row" style="color: #000000;">
-                <span>PROPINA SUGERIDA (10%):</span>
+            <div class="total-row" style="color: #000000;" id="rowPropinaSugerida">
+                <span>PROPINA SUGERIDA (<span id="txtPropinaPct">10</span>%):</span>
                 <span id="txtPropinaSugerida">$ 0</span>
             </div>
             <div class="divider-dashed" style="margin: 5px 0;"></div>
@@ -340,9 +343,12 @@
                 <span>TOTAL A PAGAR:</span>
                 <span id="txtTotalPagar">$ 0</span>
             </div>
-            <div class="total-row" style="font-size: 13px; color: #000000;">
+            <div class="total-row" style="font-size: 13px; color: #000000;" id="rowTotalConPropina">
                 <span>Total con propina sugerida:</span>
                 <span id="txtTotalConPropina">$ 0</span>
+            </div>
+            <div class="text-center text-muted" id="msgPropinaVoluntaria" style="font-size: 10px; font-style: italic; margin-top: 4px; display: none;">
+                (La propina es voluntaria y sugerida)
             </div>
         </div>
 
@@ -495,13 +501,51 @@
             }
 
             const totalFinal = (data.total && parseFloat(data.total) > 0) ? parseFloat(data.total) : subtotalCalculado;
-            const propinaSugerida = Math.round(totalFinal * 0.10);
-            const totalConPropina = totalFinal + propinaSugerida;
-
             document.getElementById('txtSubtotal').textContent = '$ ' + numberFormat(totalFinal);
-            document.getElementById('txtPropinaSugerida').textContent = '$ ' + numberFormat(propinaSugerida);
             document.getElementById('txtTotalPagar').textContent = '$ ' + numberFormat(totalFinal);
-            document.getElementById('txtTotalConPropina').textContent = '$ ' + numberFormat(totalConPropina);
+
+            // Manejo de Propina Sugerida según Configuración
+            const propinaVal = parseFloat(conf?.propina_sugerida ?? localStorage.getItem('pos_propina_sugerida') ?? 0);
+            const habilitarPropina = propinaVal > 0;
+
+            const rowProp = document.getElementById('rowPropinaSugerida');
+            const rowTotProp = document.getElementById('rowTotalConPropina');
+            const msgProp = document.getElementById('msgPropinaVoluntaria');
+
+            if (habilitarPropina) {
+                const propinaSugerida = Math.round(totalFinal * (propinaVal / 100));
+                const totalConPropina = totalFinal + propinaSugerida;
+                const txtPct = document.getElementById('txtPropinaPct');
+                if (txtPct) txtPct.textContent = propinaVal;
+                document.getElementById('txtPropinaSugerida').textContent = '$ ' + numberFormat(propinaSugerida);
+                document.getElementById('txtTotalConPropina').textContent = '$ ' + numberFormat(totalConPropina);
+
+                if (rowProp) rowProp.style.display = 'flex';
+                if (rowTotProp) rowTotProp.style.display = 'flex';
+                if (msgProp) msgProp.style.display = 'block';
+            } else {
+                if (rowProp) rowProp.style.display = 'none';
+                if (rowTotProp) rowTotProp.style.display = 'none';
+                if (msgProp) msgProp.style.display = 'none';
+            }
+
+            // Manejo del Logo y Nombre de Restaurante
+            const nombreRest = conf?.nombre_restaurante || localStorage.getItem('pos_empresa_nombre');
+            if (nombreRest) {
+                document.getElementById('txtRestauranteNombre').textContent = nombreRest;
+            }
+
+            const logoUrl = conf?.logo || localStorage.getItem('pos_logo');
+            const logoCont = document.getElementById('precuentaLogoContainer');
+            const logoImg = document.getElementById('precuentaLogoImg');
+            if (logoCont && logoImg) {
+                if (logoUrl) {
+                    logoImg.src = logoUrl;
+                    logoCont.style.display = 'block';
+                } else {
+                    logoCont.style.display = 'none';
+                }
+            }
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
@@ -511,6 +555,14 @@
             const autoPrint = urlParams.get('auto') === 'true' || urlParams.get('autoprint') === 'true';
 
             let comandaData = null;
+            let conf = null;
+
+            // Obtener configuración de negocio (logo, propina, nombre)
+            try {
+                conf = await DB.obtenerConfiguracion();
+            } catch (e) {
+                console.warn('[Precuenta] Error obteniendo config:', e);
+            }
 
             // 1. Obtener directamente de la base de datos (La fuente segura con TODOS los platos y precios)
             try {
@@ -573,7 +625,7 @@
                 return;
             }
 
-            renderizarPrecuentaDOM(comandaData);
+            renderizarPrecuentaDOM(comandaData, conf);
 
             if (autoPrint && !autoImpresionEjecutada) {
                 autoImpresionEjecutada = true;

@@ -473,6 +473,41 @@ const DB = {
         }
     },
 
+    async subirLogoEmpresa(fileBlob, nombreOriginal = 'logo') {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            let ext = 'png';
+            if (fileBlob.type === 'image/jpeg') ext = 'jpg';
+            else if (fileBlob.type === 'image/png') ext = 'png';
+            else if (fileBlob.type === 'image/webp') ext = 'webp';
+            else if (fileBlob.type === 'image/svg+xml') ext = 'svg';
+
+            const safeName = (nombreOriginal || 'logo').toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 15);
+            const fileName = `logos/logo_${safeName}_${Date.now()}.${ext}`;
+
+            const { data, error } = await sb.storage
+                .from('productos')
+                .upload(fileName, fileBlob, {
+                    contentType: fileBlob.type || 'image/png',
+                    upsert: true
+                });
+
+            if (error) throw error;
+
+            const { data: publicData } = sb.storage.from('productos').getPublicUrl(fileName);
+            return {
+                success: true,
+                publicUrl: publicData.publicUrl,
+                path: fileName
+            };
+        } catch (err) {
+            console.error('[DB] Error subiendo logo:', err);
+            return { success: false, error: err.message || 'Error al subir el logo a Supabase Storage' };
+        }
+    },
+
     async eliminarImagenStorage(urlOPath) {
         const sb = window.getSupabase();
         if (!sb || !urlOPath) return { success: false };
@@ -1077,6 +1112,53 @@ const DB = {
         });
 
         return { success: true, nuevo_stock: nuevoStock, message: 'Stock ajustado correctamente' };
+    },
+
+    async actualizarProductoCostoStock(productoId, { costo_unitario, stock_actual, stock_minimo, es_inventariable, motivo, usuarioId }) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const { data: prod, error: errP } = await sb.from('productos').select('stock_actual, costo_unitario').eq('id', productoId).single();
+            if (errP) throw errP;
+
+            const stockAnt = prod ? (parseInt(prod.stock_actual) || 0) : 0;
+            const nuevoStock = (stock_actual !== undefined && stock_actual !== '') ? Math.max(0, parseInt(stock_actual, 10)) : stockAnt;
+            const nuevoCosto = (costo_unitario !== undefined && costo_unitario !== '') ? Math.max(0, parseFloat(costo_unitario)) : (prod?.costo_unitario || 0);
+
+            const updateData = {
+                costo_unitario: nuevoCosto,
+                stock_actual: nuevoStock,
+                estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+            };
+            if (stock_minimo !== undefined && stock_minimo !== '') {
+                updateData.stock_minimo = Math.max(0, parseInt(stock_minimo, 10));
+            }
+            if (es_inventariable !== undefined) {
+                updateData.es_inventariable = Boolean(es_inventariable);
+            }
+
+            const { error: errUp } = await sb.from('productos').update(updateData).eq('id', productoId);
+            if (errUp) throw errUp;
+
+            if (nuevoStock !== stockAnt) {
+                await sb.from('movimientos_inventario').insert({
+                    producto_id: productoId,
+                    tipo: 'ajuste_manual',
+                    cantidad: Math.abs(nuevoStock - stockAnt),
+                    stock_anterior: stockAnt,
+                    stock_nuevo: nuevoStock,
+                    referencia_id: null,
+                    usuario_id: usuarioId || 1,
+                    motivo: motivo || 'Ajuste manual de costo y existencias'
+                });
+            }
+
+            return { success: true, message: 'Producto y costo actualizados con éxito' };
+        } catch (e) {
+            console.error('[DB] Error actualizarProductoCostoStock:', e);
+            return { success: false, error: e.message };
+        }
     },
 
     async obtenerKardex(productoId = 0, tipo = '', limit = 100) {

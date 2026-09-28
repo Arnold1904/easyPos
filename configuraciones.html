@@ -23,64 +23,116 @@
             <div id="topbarContainer"></div>
 
             <main class="p-3 p-lg-4 flex-grow-1">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <!-- Encabezado de Configuraciones -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <div>
-                        <h4 class="fw-bold mb-0">Ajustes del Sistema</h4>
-                        <small class="text-muted">Parámetros del restaurante, usuarios y conexión</small>
+                        <h2 class="fw-bold mb-1 d-flex align-items-center gap-2 text-dark">
+                            <i class="fa-solid fa-gear text-primary fs-3"></i>
+                            <span>Configuraciones del Sistema</span>
+                        </h2>
+                        <p class="text-secondary small mb-0">Parámetros del negocio, logo para recibos, propina sugerida y gestión de usuarios.</p>
                     </div>
-                    <span id="supabaseStatusBadge" class="badge bg-secondary">Verificando Supabase...</span>
+                    <span id="supabaseStatusBadge" class="badge bg-secondary px-3 py-2 rounded-pill shadow-xs">Verificando Supabase...</span>
                 </div>
 
                 <div class="row g-4">
                     <!-- Configuración General del Restaurante -->
                     <div class="col-12 col-lg-7">
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-transparent border-bottom p-3">
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-store me-2 text-warning"></i> Datos del Negocio y Facturación</h6>
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden h-100">
+                            <div class="card-header bg-light border-bottom p-3.5">
+                                <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                                    <i class="fa-solid fa-store text-warning"></i>
+                                    <span>Datos del Negocio e Impresión</span>
+                                </h6>
                             </div>
                             <div class="card-body p-4">
                                 <form onsubmit="guardarAjustesNegocio(event)">
                                     <div class="row g-3">
-                                        <div class="col-12 col-md-8">
-                                            <label class="form-label small fw-semibold">Nombre del Restaurante</label>
-                                            <input type="text" class="form-control form-control-sm" id="confNombre" required>
-                                        </div>
-                                        <div class="col-12 col-md-4">
-                                            <label class="form-label small fw-semibold">NIT / Identificación</label>
-                                            <input type="text" class="form-control form-control-sm" id="confNit">
-                                        </div>
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label small fw-semibold">Teléfono</label>
-                                            <input type="text" class="form-control form-control-sm" id="confTelefono">
-                                        </div>
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label small fw-semibold">Dirección</label>
-                                            <input type="text" class="form-control form-control-sm" id="confDireccion">
-                                        </div>
-                                        <div class="col-12 col-md-4">
-                                            <label class="form-label small fw-semibold">Símbolo Moneda</label>
-                                            <input type="text" class="form-control form-control-sm" id="confMoneda" value="$">
-                                        </div>
-                                        <div class="col-12 col-md-4">
-                                            <label class="form-label small fw-semibold">Impuesto %</label>
-                                            <input type="number" class="form-control form-control-sm" id="confImpuesto" value="19" step="0.1">
-                                        </div>
-                                        <div class="col-12 col-md-4">
-                                            <label class="form-label small fw-semibold">Propina Sugerida %</label>
-                                            <input type="number" class="form-control form-control-sm" id="confPropina" value="10" step="0.1">
-                                        </div>
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label small fw-semibold">Color Primario del Tema</label>
-                                            <input type="color" class="form-control form-control-color w-100" id="confColorInput" value="#f97316">
-                                        </div>
+                                        <!-- Logo del Negocio -->
                                         <div class="col-12">
-                                            <label class="form-label small fw-semibold">Pie de Factura / Mensaje Térmico</label>
-                                            <textarea class="form-control form-control-sm" id="confPie" rows="2"></textarea>
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Logo del Negocio / Empresa</label>
+                                            <div class="d-flex flex-wrap align-items-center gap-3 p-3 bg-light rounded-3 border">
+                                                <div id="contenedorLogoPreview" class="d-flex align-items-center justify-content-center bg-white rounded-3 border p-2" style="width: 130px; height: 85px; min-width: 130px;">
+                                                    <img id="imgLogoPreview" src="" alt="Logo" class="d-none" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                                                    <div id="placeholderLogo" class="text-center text-muted">
+                                                        <i class="fa-solid fa-image fs-3 opacity-50 mb-1 d-block"></i>
+                                                        <span style="font-size: 0.72rem;">Sin logo</span>
+                                                    </div>
+                                                </div>
+                                                <div class="flex-grow-1">
+                                                    <input type="file" class="form-control form-control-sm mb-2" id="inputSubirLogo" accept="image/png, image/jpeg, image/webp, image/svg+xml" onchange="manejarSeleccionLogo(event)">
+                                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                                        <button type="button" class="btn btn-outline-danger btn-sm py-1 px-2.5 rounded-2 d-none" id="btnQuitarLogo" onclick="quitarLogo()">
+                                                            <i class="fa-solid fa-trash-can me-1"></i> Quitar Logo
+                                                        </button>
+                                                        <small class="text-secondary" style="font-size: 0.78rem;">Se imprimirá en el encabezado de recibos y precuentas térmicas.</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-12 col-md-8">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Nombre del Restaurante</label>
+                                            <input type="text" class="form-control form-control-sm fw-bold text-dark rounded-2" id="confNombre" required>
+                                        </div>
+                                        <div class="col-12 col-md-4">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">NIT / Identificación</label>
+                                            <input type="text" class="form-control form-control-sm rounded-2" id="confNit">
+                                        </div>
+                                        <div class="col-12 col-md-6">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Teléfono de Contacto</label>
+                                            <input type="text" class="form-control form-control-sm rounded-2" id="confTelefono">
+                                        </div>
+                                        <div class="col-12 col-md-6">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Dirección del Establecimiento</label>
+                                            <input type="text" class="form-control form-control-sm rounded-2" id="confDireccion">
+                                        </div>
+                                        <div class="col-12 col-md-4">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Símbolo Moneda</label>
+                                            <input type="text" class="form-control form-control-sm rounded-2 text-center fw-bold" id="confMoneda" value="$">
+                                        </div>
+                                        <div class="col-12 col-md-8">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Color Primario del Tema</label>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <input type="color" class="form-control form-control-color" id="confColorInput" value="#00fac8" style="width: 50px; height: 32px;">
+                                                <small class="text-muted" style="font-size: 0.8rem;">Color de acento en botones y elementos destacados.</small>
+                                            </div>
+                                        </div>
+
+                                        <!-- Propina Sugerida (Switch Checkbox) -->
+                                        <div class="col-12">
+                                            <div class="p-3 bg-light rounded-3 border">
+                                                <div class="form-check form-switch mb-2">
+                                                    <input class="form-check-input" type="checkbox" id="confHabilitarPropina" onchange="togglePropinaInput(this.checked)">
+                                                    <label class="form-check-label fw-bold text-dark" for="confHabilitarPropina">
+                                                        Activar Propina Sugerida
+                                                    </label>
+                                                </div>
+                                                <p class="text-secondary small mb-2">
+                                                    En caso de activar la propina aparecerá el cálculo y mensaje sugerido en el recibo y la precuenta. En caso de desactivarla, no aparecerá nada relacionado a la propina.
+                                                </p>
+                                                <div id="contenedorPropinaPct" class="row align-items-center g-2" style="max-width: 250px;">
+                                                    <div class="col-auto">
+                                                        <label class="form-label small fw-semibold text-secondary mb-0">Porcentaje Sugerido:</label>
+                                                    </div>
+                                                    <div class="col">
+                                                        <div class="input-group input-group-sm">
+                                                            <input type="number" class="form-control form-control-sm text-center fw-bold text-dark" id="confPropina" value="10" min="1" max="100" step="1">
+                                                            <span class="input-group-text">%</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Pie de Factura / Mensaje Térmico</label>
+                                            <textarea class="form-control form-control-sm rounded-2" id="confPie" rows="2" placeholder="Ej: ¡Gracias por su compra! Vuelva pronto."></textarea>
                                         </div>
                                     </div>
                                     <div class="text-end mt-4">
-                                        <button type="submit" class="btn btn-pos-primary btn-sm px-4">
-                                            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Cambios
+                                        <button type="submit" class="btn btn-primary btn-sm px-4 py-1.5 rounded-3 fw-semibold shadow-xs" id="btnGuardarAjustesSubmit">
+                                            <i class="fa-solid fa-floppy-disk me-1.5"></i> Guardar Cambios
                                         </button>
                                     </div>
                                 </form>
@@ -90,23 +142,26 @@
 
                     <!-- Gestión de Usuarios -->
                     <div class="col-12 col-lg-5">
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-transparent border-bottom p-3 d-flex justify-content-between align-items-center">
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-users me-2 text-warning"></i> Usuarios del Sistema</h6>
-                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalNuevoUsuario">
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden h-100">
+                            <div class="card-header bg-light border-bottom p-3.5 d-flex justify-content-between align-items-center">
+                                <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                                    <i class="fa-solid fa-users text-primary"></i>
+                                    <span>Usuarios del Sistema</span>
+                                </h6>
+                                <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2.5 rounded-2 fw-semibold shadow-xs" data-bs-toggle="modal" data-bs-target="#modalNuevoUsuario">
                                     <i class="fa-solid fa-plus me-1"></i> Nuevo
                                 </button>
                             </div>
                             <div class="card-body p-0">
                                 <div class="table-responsive">
-                                    <table class="table table-sm table-hover align-middle mb-0">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>Nombre</th>
-                                                <th>Usuario</th>
-                                                <th>Rol</th>
-                                                <th>Estado</th>
-                                                <th class="text-end"></th>
+                                    <table class="table table-hover align-middle mb-0">
+                                        <thead class="table-light border-bottom">
+                                            <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.75rem;">
+                                                <th class="ps-3 py-2.5">Nombre</th>
+                                                <th class="py-2.5">Usuario</th>
+                                                <th class="py-2.5">Rol</th>
+                                                <th class="py-2.5 text-center">Estado</th>
+                                                <th class="text-end pe-3 py-2.5">Acción</th>
                                             </tr>
                                         </thead>
                                         <tbody id="tablaUsuariosBody">
@@ -125,38 +180,38 @@
     <!-- Modal Crear Usuario -->
     <div class="modal fade" id="modalNuevoUsuario" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
+            <div class="modal-content rounded-4 border-0 shadow">
                 <form id="formNuevoUsuario" onsubmit="guardarNuevoUsuario(event)">
-                    <div class="modal-header">
-                        <h5 class="modal-title fw-bold">Registrar Usuario</h5>
+                    <div class="modal-header bg-light border-bottom py-3">
+                        <h5 class="modal-title fw-bold text-dark">Registrar Usuario</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body p-4">
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold">Nombre Completo</label>
-                            <input type="text" class="form-control form-control-sm" id="nuevoUserNombre" required>
+                            <label class="form-label small fw-semibold text-secondary mb-1">Nombre Completo</label>
+                            <input type="text" class="form-control form-control-sm rounded-2" id="nuevoUserNombre" placeholder="Ej: Juan Pérez" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold">Nombre de Usuario (Login)</label>
-                            <input type="text" class="form-control form-control-sm" id="nuevoUserLogin" required>
+                            <label class="form-label small fw-semibold text-secondary mb-1">Nombre de Usuario (Login)</label>
+                            <input type="text" class="form-control form-control-sm rounded-2" id="nuevoUserLogin" placeholder="Ej: cajero1" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label small fw-semibold">Contraseña</label>
-                            <input type="password" class="form-control form-control-sm" id="nuevoUserPass" required>
+                            <label class="form-label small fw-semibold text-secondary mb-1">Contraseña</label>
+                            <input type="password" class="form-control form-control-sm rounded-2" id="nuevoUserPass" required>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold">Rol en el Sistema</label>
-                            <select class="form-select form-select-sm" id="nuevoUserRol">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Rol en el Sistema</label>
+                            <select class="form-select form-select-sm rounded-2" id="nuevoUserRol">
                                 <option value="mesero">Mesero (Solo Comandas y Mesas)</option>
-                                <option value="cajero">Cajero (Caja, Ventas, Comandas)</option>
+                                <option value="cajero">Cajero (Caja, Ventas, Comandas, Inventario)</option>
                                 <option value="cocina">Cocina (Monitor KDS y Tickets)</option>
                                 <option value="admin">Administrador (Acceso Total)</option>
                             </select>
                         </div>
                     </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-pos-primary">Guardar Usuario</button>
+                    <div class="modal-footer bg-light border-top py-2.5">
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 rounded-2 fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary btn-sm px-4 rounded-2 fw-semibold shadow-xs">Guardar Usuario</button>
                     </div>
                 </form>
             </div>
@@ -172,6 +227,7 @@
     <script src="js/auth.js"></script>
     <script src="js/db.js"></script>
     <script src="js/ui.js"></script>
+    <script src="js/imageOptimizer.js"></script>
     <script src="js/configuraciones.js"></script>
 </body>
 </html>

@@ -104,7 +104,7 @@ const UI = {
                     { id: 'cocina', href: 'cocina.html', label: 'Cocina', icon: 'fa-fire-burner', roles: ['admin', 'cocina'] },
                     { id: 'caja', href: 'caja.html', label: 'Caja', icon: 'fa-cash-register', roles: ['admin', 'cajero', 'mesero'] },
                     { id: 'ventas', href: 'ventas.html', label: 'Ventas', icon: 'fa-chart-line', roles: ['admin', 'cajero'] },
-                    { id: 'inventario', href: 'inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked', roles: ['admin'] }
+                    { id: 'inventario', href: 'inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked', roles: ['admin', 'cajero'] }
                 ]
             },
             {
@@ -136,12 +136,15 @@ const UI = {
 
         const sidebarContainer = document.getElementById('sidebarContainer');
         if (sidebarContainer) {
+            const logoUrl = localStorage.getItem('pos_logo') || 'uploads/logo/logo_1789370051.png';
+            const nombreEmpresa = localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada';
+
             sidebarContainer.innerHTML = `
                 <aside class="sidebar" id="sidebarNav">
                     <div class="sidebar-brand-container">
-                        <a href="index.html" class="sidebar-brand-link text-decoration-none" title="Pizzería La Jugada">
-                            <img src="uploads/logo/logo_1789370051.png" alt="Logo" class="sidebar-logo-img">
-                            <span class="sidebar-brand-text">Pizzería La Jugada</span>
+                        <a href="index.html" class="sidebar-brand-link text-decoration-none" title="${escapeHtml(nombreEmpresa)}">
+                            <img src="${escapeHtml(logoUrl)}" alt="Logo" class="sidebar-logo-img" onerror="this.src='uploads/logo/logo_1789370051.png'">
+                            <span class="sidebar-brand-text">${escapeHtml(nombreEmpresa)}</span>
                         </a>
                         <button type="button" class="pin-sidebar-btn d-none d-lg-block" id="pinSidebarBtn" title="Fijar barra lateral">
                             <i class="fa-solid fa-thumbtack"></i>

@@ -9,12 +9,12 @@ let vistaActiva = 'ventas'; // 'ventas' | 'mas_vendidos'
 // Estado en memoria para Reporte de Ventas
 let todasLasVentas = [];
 let paginaVentasActual = 1;
-const ventasPorPagina = 10;
+let ventasPorPagina = 10;
 
 // Estado en memoria para Productos Más Vendidos
 let todosLosProductosVendidos = [];
 let paginaProductosActual = 1;
-const productosPorPagina = 10;
+let productosPorPagina = 10;
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.protegerVista(['admin', 'cajero'])) return;
@@ -190,17 +190,23 @@ function renderizarPaginaVentas(pagina) {
 
         // Columna Mesa / Tipo
         let mesaHtml = '';
-        const cliName = v.cliente_nombre ? escapeHtml(v.cliente_nombre) : '';
-        if (v.tipo_pedido === 'para_llevar') {
+        const rawCli = (v.cliente_nombre || '').trim();
+        const cliName = rawCli ? escapeHtml(rawCli) : '';
+
+        const esParaLlevar = (v.tipo_pedido === 'llevar' || v.tipo_pedido === 'para_llevar');
+        const esDomicilio = (v.tipo_pedido === 'domicilio');
+
+        if (esParaLlevar) {
+            const mostrarCli = cliName && !/^cliente\s*para\s*llevar$/i.test(rawCli);
             mesaHtml = `
                 <div>
                     <span class="badge bg-warning text-dark px-2.5 py-1 rounded-2 fw-semibold">
                         <i class="fa-solid fa-bag-shopping me-1"></i> Para Llevar
                     </span>
-                    ${cliName ? `<div class="small text-secondary fw-semibold mt-1" style="font-size: 0.78rem;">${cliName}</div>` : ''}
+                    ${mostrarCli ? `<div class="small text-secondary fw-semibold mt-1" style="font-size: 0.78rem;">${cliName}</div>` : ''}
                 </div>
             `;
-        } else if (v.tipo_pedido === 'domicilio') {
+        } else if (esDomicilio) {
             mesaHtml = `
                 <div>
                     <span class="badge bg-info text-white px-2.5 py-1 rounded-2 fw-semibold">
@@ -210,13 +216,20 @@ function renderizarPaginaVentas(pagina) {
                 </div>
             `;
         } else {
-            const numMesa = v.mesas?.numero || v.mesa_numero || '-';
+            let numMesa = String(v.mesas?.numero || v.mesa_numero || '-').trim();
+            if (numMesa !== '-' && !numMesa.toLowerCase().startsWith('mesa')) {
+                numMesa = `Mesa ${numMesa}`;
+            }
+            // Evitar duplicar cliente si coincide con el número de mesa o es "General"
+            const cliEsMesa = /^mesa\s*\d+/i.test(rawCli) || rawCli.toLowerCase() === numMesa.toLowerCase();
+            const mostrarCli = cliName && cliName.toLowerCase() !== 'general' && !cliEsMesa;
+
             mesaHtml = `
                 <div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-2 fw-semibold">
-                        <i class="fa-solid fa-chair me-1"></i> Mesa ${numMesa}
+                        <i class="fa-solid fa-chair me-1"></i> ${escapeHtml(numMesa)}
                     </span>
-                    ${cliName && cliName !== 'General' ? `<div class="small text-secondary fw-semibold mt-1" style="font-size: 0.78rem;">${cliName}</div>` : ''}
+                    ${mostrarCli ? `<div class="small text-secondary fw-semibold mt-1" style="font-size: 0.78rem;">${cliName}</div>` : ''}
                 </div>
             `;
         }
@@ -277,47 +290,64 @@ function actualizarPaginadorVentas(desde, hasta, total, paginaActual, totalPagin
     const ulPag = document.getElementById('ulPaginacionVentas');
 
     if (lblInfo) {
-        lblInfo.textContent = `Mostrando ${desde} a ${hasta} de ${total} ventas`;
+        if (total === 0) {
+            lblInfo.textContent = 'Mostrando 0 a 0 de 0 ventas';
+        } else {
+            lblInfo.textContent = `Mostrando ${desde} a ${hasta} de ${total} ventas`;
+        }
     }
 
     if (!ulPag) return;
 
-    if (total === 0 || totalPaginas <= 1) {
-        ulPag.innerHTML = '';
+    if (total === 0) {
+        ulPag.innerHTML = `
+            <li class="page-item disabled"><span class="page-link"><i class="fa-solid fa-chevron-left small"></i></span></li>
+            <li class="page-item active"><span class="page-link">1</span></li>
+            <li class="page-item disabled"><span class="page-link"><i class="fa-solid fa-chevron-right small"></i></span></li>
+        `;
         return;
     }
 
     let itemsHtml = '';
 
     // Botón Anterior
-    const prevDisabled = paginaActual === 1 ? 'disabled' : '';
+    const prevDisabled = paginaActual <= 1 ? 'disabled' : '';
     itemsHtml += `
         <li class="page-item ${prevDisabled}">
-            <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaVentas(${paginaActual - 1})">
+            <a class="page-link" href="javascript:void(0)" onclick="${paginaActual > 1 ? `cambiarPaginaVentas(${paginaActual - 1})` : 'return false;'}" aria-label="Anterior">
                 <i class="fa-solid fa-chevron-left small"></i>
             </a>
         </li>
     `;
 
-    // Números de Página
-    for (let i = 1; i <= totalPaginas; i++) {
-        if (i === 1 || i === totalPaginas || (i >= paginaActual - 1 && i <= paginaActual + 1)) {
-            const active = (i === paginaActual) ? 'active' : '';
-            itemsHtml += `
-                <li class="page-item ${active}">
-                    <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaVentas(${i})">${i}</a>
-                </li>
-            `;
-        } else if (i === paginaActual - 2 || i === paginaActual + 2) {
-            itemsHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+    // Si solo hay 1 página
+    if (totalPaginas <= 1) {
+        itemsHtml += `
+            <li class="page-item active">
+                <span class="page-link">1</span>
+            </li>
+        `;
+    } else {
+        // Números de Página
+        for (let i = 1; i <= totalPaginas; i++) {
+            if (i === 1 || i === totalPaginas || (i >= paginaActual - 1 && i <= paginaActual + 1)) {
+                const active = (i === paginaActual) ? 'active' : '';
+                itemsHtml += `
+                    <li class="page-item ${active}">
+                        <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaVentas(${i})">${i}</a>
+                    </li>
+                `;
+            } else if (i === paginaActual - 2 || i === paginaActual + 2) {
+                itemsHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+            }
         }
     }
 
     // Botón Siguiente
-    const nextDisabled = paginaActual === totalPaginas ? 'disabled' : '';
+    const nextDisabled = paginaActual >= totalPaginas ? 'disabled' : '';
     itemsHtml += `
         <li class="page-item ${nextDisabled}">
-            <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaVentas(${paginaActual + 1})">
+            <a class="page-link" href="javascript:void(0)" onclick="${paginaActual < totalPaginas ? `cambiarPaginaVentas(${paginaActual + 1})` : 'return false;'}" aria-label="Siguiente">
                 <i class="fa-solid fa-chevron-right small"></i>
             </a>
         </li>
@@ -328,6 +358,12 @@ function actualizarPaginadorVentas(desde, hasta, total, paginaActual, totalPagin
 
 function cambiarPaginaVentas(nuevaPagina) {
     renderizarPaginaVentas(nuevaPagina);
+}
+
+function cambiarVentasPorPagina(nuevoLimite) {
+    ventasPorPagina = parseInt(nuevoLimite, 10) || 10;
+    paginaVentasActual = 1;
+    renderizarPaginaVentas(paginaVentasActual);
 }
 
 function abrirReciboVenta(pedidoId) {
@@ -517,47 +553,64 @@ function actualizarPaginadorProductos(desde, hasta, total, paginaActual, totalPa
     const ulPag = document.getElementById('ulPaginacionProductos');
 
     if (lblInfo) {
-        lblInfo.textContent = `Mostrando ${desde} a ${hasta} de ${total} productos`;
+        if (total === 0) {
+            lblInfo.textContent = 'Mostrando 0 a 0 de 0 productos';
+        } else {
+            lblInfo.textContent = `Mostrando ${desde} a ${hasta} de ${total} productos`;
+        }
     }
 
     if (!ulPag) return;
 
-    if (total === 0 || totalPaginas <= 1) {
-        ulPag.innerHTML = '';
+    if (total === 0) {
+        ulPag.innerHTML = `
+            <li class="page-item disabled"><span class="page-link"><i class="fa-solid fa-chevron-left small"></i></span></li>
+            <li class="page-item active"><span class="page-link">1</span></li>
+            <li class="page-item disabled"><span class="page-link"><i class="fa-solid fa-chevron-right small"></i></span></li>
+        `;
         return;
     }
 
     let itemsHtml = '';
 
     // Botón Anterior
-    const prevDisabled = paginaActual === 1 ? 'disabled' : '';
+    const prevDisabled = paginaActual <= 1 ? 'disabled' : '';
     itemsHtml += `
         <li class="page-item ${prevDisabled}">
-            <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaProductos(${paginaActual - 1})">
+            <a class="page-link" href="javascript:void(0)" onclick="${paginaActual > 1 ? `cambiarPaginaProductos(${paginaActual - 1})` : 'return false;'}" aria-label="Anterior">
                 <i class="fa-solid fa-chevron-left small"></i>
             </a>
         </li>
     `;
 
-    // Números de Página
-    for (let i = 1; i <= totalPaginas; i++) {
-        if (i === 1 || i === totalPaginas || (i >= paginaActual - 1 && i <= paginaActual + 1)) {
-            const active = (i === paginaActual) ? 'active' : '';
-            itemsHtml += `
-                <li class="page-item ${active}">
-                    <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaProductos(${i})">${i}</a>
-                </li>
-            `;
-        } else if (i === paginaActual - 2 || i === paginaActual + 2) {
-            itemsHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+    // Si solo hay 1 página
+    if (totalPaginas <= 1) {
+        itemsHtml += `
+            <li class="page-item active">
+                <span class="page-link">1</span>
+            </li>
+        `;
+    } else {
+        // Números de Página
+        for (let i = 1; i <= totalPaginas; i++) {
+            if (i === 1 || i === totalPaginas || (i >= paginaActual - 1 && i <= paginaActual + 1)) {
+                const active = (i === paginaActual) ? 'active' : '';
+                itemsHtml += `
+                    <li class="page-item ${active}">
+                        <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaProductos(${i})">${i}</a>
+                    </li>
+                `;
+            } else if (i === paginaActual - 2 || i === paginaActual + 2) {
+                itemsHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+            }
         }
     }
 
     // Botón Siguiente
-    const nextDisabled = paginaActual === totalPaginas ? 'disabled' : '';
+    const nextDisabled = paginaActual >= totalPaginas ? 'disabled' : '';
     itemsHtml += `
         <li class="page-item ${nextDisabled}">
-            <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaProductos(${paginaActual + 1})">
+            <a class="page-link" href="javascript:void(0)" onclick="${paginaActual < totalPaginas ? `cambiarPaginaProductos(${paginaActual + 1})` : 'return false;'}" aria-label="Siguiente">
                 <i class="fa-solid fa-chevron-right small"></i>
             </a>
         </li>
@@ -568,6 +621,12 @@ function actualizarPaginadorProductos(desde, hasta, total, paginaActual, totalPa
 
 function cambiarPaginaProductos(nuevaPagina) {
     renderizarPaginaProductos(nuevaPagina);
+}
+
+function cambiarProductosPorPagina(nuevoLimite) {
+    productosPorPagina = parseInt(nuevoLimite, 10) || 10;
+    paginaProductosActual = 1;
+    renderizarPaginaProductos(paginaProductosActual);
 }
 
 // -----------------------------------------------------------------

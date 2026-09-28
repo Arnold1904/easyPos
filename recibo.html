@@ -309,6 +309,9 @@
     <div class="ticket" id="reciboTicket">
         <!-- Encabezado -->
         <div class="text-center">
+            <div id="rcbLogoContainer" style="display: none; text-align: center; margin-bottom: 6px;">
+                <img id="rcbLogoImg" src="" alt="Logo" class="ticket-logo">
+            </div>
             <div class="header-stars">*** RECIBO DE PAGO ***</div>
             <div class="header-empresa" id="rcbNombreRestaurante">Pizzería La Jugada Master</div>
             <div class="header-fiscal" id="rcbInfoFiscal">
@@ -362,6 +365,17 @@
             <div class="total-row total-final">
                 <span>TOTAL PAGADO:</span>
                 <span id="rcbTotal">$ 0</span>
+            </div>
+            <!-- Propina Sugerida (Solo visible si está activada en configuraciones) -->
+            <div id="rcbContenedorPropina" style="display: none; margin-top: 4px;">
+                <div class="divider-dashed" style="margin: 4px 0;"></div>
+                <div class="total-row" style="font-size: 11px;">
+                    <span>Propina sugerida (<span id="rcbPropinaPct">10</span>%):</span>
+                    <span id="rcbPropinaSugerida">$ 0</span>
+                </div>
+                <div class="text-center text-muted mt-1" style="font-size: 9.5px; font-style: italic;">
+                    (La propina es voluntaria y sugerida)
+                </div>
             </div>
         </div>
 
@@ -426,6 +440,19 @@
         }
 
         function renderizarReciboDOM(p, conf) {
+            // Logo del Restaurante
+            const logoUrl = conf?.logo || localStorage.getItem('pos_logo');
+            const logoCont = document.getElementById('rcbLogoContainer');
+            const logoImg = document.getElementById('rcbLogoImg');
+            if (logoCont && logoImg) {
+                if (logoUrl) {
+                    logoImg.src = logoUrl;
+                    logoCont.style.display = 'block';
+                } else {
+                    logoCont.style.display = 'none';
+                }
+            }
+
             // Configuración del Restaurante
             const nombreRest = conf?.nombre_restaurante || localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
             document.getElementById('rcbNombreRestaurante').textContent = nombreRest;
@@ -517,6 +544,23 @@
             const total = p.total ? parseFloat(p.total) : subtotalCalc;
             document.getElementById('rcbSubtotal').textContent = '$ ' + numberFormat(p.subtotal ? parseFloat(p.subtotal) : total);
             document.getElementById('rcbTotal').textContent = '$ ' + numberFormat(total);
+
+            // Manejo de Propina Sugerida según Configuración
+            const propinaVal = parseFloat(conf?.propina_sugerida ?? localStorage.getItem('pos_propina_sugerida') ?? 0);
+            const habilitarPropina = propinaVal > 0;
+            const contPropina = document.getElementById('rcbContenedorPropina');
+
+            if (contPropina) {
+                if (habilitarPropina) {
+                    const propinaMonto = Math.round(total * (propinaVal / 100));
+                    const pctEl = document.getElementById('rcbPropinaPct');
+                    if (pctEl) pctEl.textContent = propinaVal;
+                    document.getElementById('rcbPropinaSugerida').textContent = '$ ' + numberFormat(propinaMonto);
+                    contPropina.style.display = 'block';
+                } else {
+                    contPropina.style.display = 'none';
+                }
+            }
 
             // Desglose de Pago
             const desgloseBox = document.getElementById('rcbDesglosePago');

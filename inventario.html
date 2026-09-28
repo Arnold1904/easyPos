@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inventario y Compras - POS Restaurante</title>
+    <title>Inventario y Control de Stock - POS Restaurante</title>
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome 6.5.2 -->
@@ -23,237 +23,332 @@
             <div id="topbarContainer"></div>
 
             <main class="p-3 p-lg-4 flex-grow-1">
-                <!-- 4 Tarjetas KPI Financieras -->
+
+                <!-- Encabezado de Inventario -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                    <div>
+                        <h2 class="fw-bold mb-1 d-flex align-items-center gap-2 text-dark">
+                            <i class="fa-solid fa-boxes-stacked text-success fs-3"></i>
+                            <span>Inventario y Control de Stock</span>
+                        </h2>
+                        <p class="text-secondary small mb-0">Control de existencias, asignación de costos y actualización masiva de productos al recibir facturas.</p>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" class="btn btn-primary btn-sm px-3 py-1.5 fw-semibold d-flex align-items-center gap-2 rounded-3 shadow-xs" onclick="abrirModalFacturaCompra()">
+                            <i class="fa-solid fa-file-invoice-dollar"></i>
+                            <span>Ingresar Factura (Masivo)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Fila de 4 KPIs (Con la primera tarjeta Verde idéntica a Reportes) -->
                 <div class="row g-3 mb-4">
                     <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body p-3 d-flex align-items-center justify-content-between">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Ítems Inventariables</span>
-                                    <h3 class="fw-bold mb-0 text-primary mt-1" id="kpiTotalInventariables">0</h3>
-                                </div>
-                                <div class="bg-primary-subtle text-primary p-3 rounded-circle">
-                                    <i class="fa-solid fa-boxes-stacked fs-4"></i>
-                                </div>
-                            </div>
+                        <div class="card card-kpi-green card-kpi shadow-xs rounded-4 h-100">
+                            <span class="kpi-label text-kpi-sub d-block">Valor en Inventario</span>
+                            <div class="kpi-value text-white" id="kpiValorInventario">$ 0</div>
                         </div>
                     </div>
-
                     <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body p-3 d-flex align-items-center justify-content-between">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Valor en Inventario</span>
-                                    <h3 class="fw-bold mb-0 text-success mt-1" id="kpiValorInventario">$ 0</h3>
-                                </div>
-                                <div class="bg-success-subtle text-success p-3 rounded-circle">
-                                    <i class="fa-solid fa-vault fs-4"></i>
-                                </div>
-                            </div>
+                        <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
+                            <span class="kpi-label text-secondary d-block">Productos en Inventario</span>
+                            <div class="kpi-value text-dark" id="kpiTotalInventariables">0</div>
                         </div>
                     </div>
-
                     <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body p-3 d-flex align-items-center justify-content-between">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Stock Bajo</span>
-                                    <h3 class="fw-bold mb-0 text-warning mt-1" id="kpiStockBajo">0</h3>
-                                </div>
-                                <div class="bg-warning-subtle text-warning p-3 rounded-circle">
-                                    <i class="fa-solid fa-triangle-exclamation fs-4"></i>
-                                </div>
-                            </div>
+                        <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
+                            <span class="kpi-label text-secondary d-block">Stock Bajo (Alerta)</span>
+                            <div class="kpi-value text-warning" id="kpiStockBajo">0</div>
                         </div>
                     </div>
-
                     <div class="col-12 col-sm-6 col-xl-3">
-                        <div class="card h-100 border-0 shadow-sm">
-                            <div class="card-body p-3 d-flex align-items-center justify-content-between">
-                                <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Agotados</span>
-                                    <h3 class="fw-bold mb-0 text-danger mt-1" id="kpiAgotados">0</h3>
-                                </div>
-                                <div class="bg-danger-subtle text-danger p-3 rounded-circle">
-                                    <i class="fa-solid fa-ban fs-4"></i>
-                                </div>
-                            </div>
+                        <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
+                            <span class="kpi-label text-secondary d-block">Agotados (0)</span>
+                            <div class="kpi-value text-danger" id="kpiAgotados">0</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Botones de Acción -->
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <ul class="nav nav-pills" id="tabsInventario" role="tablist">
+                <!-- Pestañas y Filtros de Búsqueda -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                    <ul class="nav nav-pills nav-pills-custom gap-1 p-1 bg-white rounded-3 border shadow-xs" id="tabsInventario" role="tablist">
                         <li class="nav-item">
                             <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tabStock">
-                                <i class="fa-solid fa-boxes-stacked me-1"></i> Control de Stock
+                                <i class="fa-solid fa-boxes-stacked me-1.5"></i> Control de Stock y Costos
                             </button>
                         </li>
                         <li class="nav-item">
                             <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabCompras">
-                                <i class="fa-solid fa-file-invoice-dollar me-1"></i> Facturas de Compra
+                                <i class="fa-solid fa-file-invoice-dollar me-1.5"></i> Facturas de Compra
                             </button>
                         </li>
                         <li class="nav-item">
                             <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabKardex">
-                                <i class="fa-solid fa-clock-rotate-left me-1"></i> Kardex / Trazabilidad
+                                <i class="fa-solid fa-clock-rotate-left me-1.5"></i> Kardex / Trazabilidad
                             </button>
                         </li>
                     </ul>
 
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-pos-primary btn-sm" onclick="abrirModalFacturaCompra()">
-                            <i class="fa-solid fa-plus-circle me-1"></i> Ingresar Factura de Compra
-                        </button>
+                    <!-- Barra de filtros para la pestaña de Stock -->
+                    <div class="d-flex flex-wrap align-items-center gap-2" id="toolbarFiltrosStock">
+                        <div class="input-group input-group-sm shadow-xs" style="width: 220px;">
+                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+                            <input type="text" class="form-control border-start-0" id="filtroBuscarStock" placeholder="Buscar producto..." oninput="filtrarInventario()">
+                        </div>
+
+                        <select class="form-select form-select-sm bg-white shadow-xs" id="filtroCategoriaStock" style="width: 160px;" onchange="filtrarInventario()">
+                            <option value="">Todas las Categorías</option>
+                        </select>
+
+                        <select class="form-select form-select-sm bg-white shadow-xs" id="filtroEstadoStock" style="width: 175px;" onchange="filtrarInventario()">
+                            <option value="inventariables" selected>Solo Inventariables</option>
+                            <option value="stock_bajo">Stock Bajo</option>
+                            <option value="agotados">Agotados</option>
+                            <option value="todos">Ver Todo el Catálogo</option>
+                        </select>
                     </div>
                 </div>
 
                 <!-- Contenido de las Pestañas -->
                 <div class="tab-content">
-                    <!-- Tab 1: Existencias -->
+
+                    <!-- ========================================== -->
+                    <!-- TAB 1: CONTROL DE STOCK Y COSTOS           -->
+                    <!-- ========================================== -->
                     <div class="tab-pane fade show active" id="tabStock">
-                        <div class="card border-0 shadow-sm">
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle mb-0">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>Producto</th>
-                                                <th>Categoría</th>
-                                                <th>Costo Unit.</th>
-                                                <th>Precio Venta</th>
-                                                <th>Margen %</th>
-                                                <th>Stock Actual</th>
-                                                <th>Valor Total</th>
-                                                <th class="text-end">Acciones</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="tablaStockBody">
-                                            <tr><td colspan="8" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando existencias...</td></tr>
-                                        </tbody>
-                                    </table>
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0" id="tablaStock">
+                                    <thead class="table-light border-bottom">
+                                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
+                                            <th class="ps-3 py-3" style="min-width: 200px;">Producto</th>
+                                            <th class="py-3" style="min-width: 130px;">Categoría</th>
+                                            <th class="py-3 text-end" style="min-width: 125px;">Costo Unit.</th>
+                                            <th class="py-3 text-end" style="min-width: 115px;">Precio Venta</th>
+                                            <th class="py-3 text-center" style="min-width: 100px;">Margen %</th>
+                                            <th class="py-3 text-center" style="min-width: 130px;">Stock Actual</th>
+                                            <th class="py-3 text-end" style="min-width: 130px;">Valor Total</th>
+                                            <th class="text-end pe-3 py-3" style="min-width: 120px;">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaStockBody">
+                                        <tr><td colspan="8" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando existencias y costos...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <!-- Paginador de Stock -->
+                            <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginadorStockContainer">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="small text-secondary fw-semibold">Mostrar:</span>
+                                    <select class="form-select form-select-sm bg-white" id="selectStockPorPagina" style="width: auto; font-size: 0.82rem;" onchange="cambiarStockPorPagina(this.value)">
+                                        <option value="5">5 por pág.</option>
+                                        <option value="10" selected>10 por pág.</option>
+                                        <option value="25">25 por pág.</option>
+                                        <option value="50">50 por pág.</option>
+                                    </select>
+                                    <span class="small text-secondary fw-semibold ms-2" id="lblPaginadorStockInfo">
+                                        Mostrando 0 a 0 de 0 productos
+                                    </span>
                                 </div>
+                                <nav aria-label="Navegación de inventario">
+                                    <ul class="pagination pagination-sm pagination-custom mb-0" id="ulPaginacionStock">
+                                        <!-- Inyectado dinámicamente -->
+                                    </ul>
+                                </nav>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Tab 2: Facturas de Compra -->
+                    <!-- ========================================== -->
+                    <!-- TAB 2: FACTURAS DE COMPRA (HISTORIAL)      -->
+                    <!-- ========================================== -->
                     <div class="tab-pane fade" id="tabCompras">
-                        <div class="card border-0 shadow-sm">
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle mb-0">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>ID</th>
-                                                <th>Fecha</th>
-                                                <th>N° Factura</th>
-                                                <th>Proveedor</th>
-                                                <th>Ítems</th>
-                                                <th>Total Factura</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="tablaComprasBody">
-                                            <tr><td colspan="6" class="text-center py-4 text-muted">Cargando compras...</td></tr>
-                                        </tbody>
-                                    </table>
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0" id="tablaCompras">
+                                    <thead class="table-light border-bottom">
+                                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
+                                            <th class="ps-3 py-3" style="min-width: 90px;">ID</th>
+                                            <th class="py-3" style="min-width: 120px;">Fecha</th>
+                                            <th class="py-3" style="min-width: 140px;">N° Factura</th>
+                                            <th class="py-3" style="min-width: 180px;">Proveedor</th>
+                                            <th class="py-3 text-center" style="min-width: 120px;">Ítems</th>
+                                            <th class="py-3 text-end" style="min-width: 130px;">Total Factura</th>
+                                            <th class="text-end pe-3 py-3" style="min-width: 110px;">Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaComprasBody">
+                                        <tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando historial de compras...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <!-- Paginador de Compras -->
+                            <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginadorComprasContainer">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="small text-secondary fw-semibold">Mostrar:</span>
+                                    <select class="form-select form-select-sm bg-white" id="selectComprasPorPagina" style="width: auto; font-size: 0.82rem;" onchange="cambiarComprasPorPagina(this.value)">
+                                        <option value="5">5 por pág.</option>
+                                        <option value="10" selected>10 por pág.</option>
+                                        <option value="25">25 por pág.</option>
+                                        <option value="50">50 por pág.</option>
+                                    </select>
+                                    <span class="small text-secondary fw-semibold ms-2" id="lblPaginadorComprasInfo">
+                                        Mostrando 0 a 0 de 0 facturas
+                                    </span>
                                 </div>
+                                <nav aria-label="Navegación de compras">
+                                    <ul class="pagination pagination-sm pagination-custom mb-0" id="ulPaginacionCompras">
+                                        <!-- Inyectado dinámicamente -->
+                                    </ul>
+                                </nav>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Tab 3: Kardex -->
+                    <!-- ========================================== -->
+                    <!-- TAB 3: KARDEX / TRAZABILIDAD               -->
+                    <!-- ========================================== -->
                     <div class="tab-pane fade" id="tabKardex">
-                        <div class="card border-0 shadow-sm">
-                            <div class="card-body p-0">
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle mb-0">
-                                        <thead class="table-light">
-                                            <tr>
-                                                <th>Fecha / Hora</th>
-                                                <th>Producto</th>
-                                                <th>Tipo</th>
-                                                <th>Stock Ant.</th>
-                                                <th>Cantidad</th>
-                                                <th>Nuevo Stock</th>
-                                                <th>Motivo / Referencia</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="tablaKardexBody">
-                                            <tr><td colspan="7" class="text-center py-4 text-muted">Cargando trazabilidad...</td></tr>
-                                        </tbody>
-                                    </table>
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0" id="tablaKardex">
+                                    <thead class="table-light border-bottom">
+                                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
+                                            <th class="ps-3 py-3" style="min-width: 140px;">Fecha / Hora</th>
+                                            <th class="py-3" style="min-width: 180px;">Producto</th>
+                                            <th class="py-3" style="min-width: 120px;">Tipo</th>
+                                            <th class="py-3 text-center" style="min-width: 100px;">Stock Ant.</th>
+                                            <th class="py-3 text-center" style="min-width: 100px;">Cantidad</th>
+                                            <th class="py-3 text-center" style="min-width: 100px;">Nuevo Stock</th>
+                                            <th class="py-3 pe-3" style="min-width: 200px;">Motivo / Referencia</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaKardexBody">
+                                        <tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando trazabilidad...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <!-- Paginador de Kardex -->
+                            <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginadorKardexContainer">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="small text-secondary fw-semibold">Mostrar:</span>
+                                    <select class="form-select form-select-sm bg-white" id="selectKardexPorPagina" style="width: auto; font-size: 0.82rem;" onchange="cambiarKardexPorPagina(this.value)">
+                                        <option value="5">5 por pág.</option>
+                                        <option value="10" selected>10 por pág.</option>
+                                        <option value="25">25 por pág.</option>
+                                        <option value="50">50 por pág.</option>
+                                    </select>
+                                    <span class="small text-secondary fw-semibold ms-2" id="lblPaginadorKardexInfo">
+                                        Mostrando 0 a 0 de 0 movimientos
+                                    </span>
                                 </div>
+                                <nav aria-label="Navegación de kardex">
+                                    <ul class="pagination pagination-sm pagination-custom mb-0" id="ulPaginacionKardex">
+                                        <!-- Inyectado dinámicamente -->
+                                    </ul>
+                                </nav>
                             </div>
                         </div>
                     </div>
+
                 </div>
+
             </main>
         </div>
     </div>
 
-    <!-- Modal Ingresar Factura de Compra (Multi-ítem) -->
-    <div class="modal fade" id="modalFacturaCompra" tabindex="-1">
+    <!-- ============================================================== -->
+    <!-- MODAL 1: INGRESAR FACTURA DE COMPRA (ACTUALIZACIÓN MASIVA)     -->
+    <!-- ============================================================== -->
+    <div class="modal fade" id="modalFacturaCompra" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered modal-xl">
-            <div class="modal-content">
+            <div class="modal-content rounded-4 border-0 shadow">
                 <form id="formFacturaCompra" onsubmit="guardarFacturaCompra(event)">
-                    <div class="modal-header">
-                        <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-invoice-dollar me-2 text-warning"></i> Ingresar Factura de Compra (Incrementar Stock)</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <div class="modal-header bg-light border-bottom py-3">
+                        <div>
+                            <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-1">
+                                <i class="fa-solid fa-file-invoice-dollar text-success"></i>
+                                <span>Ingreso de Factura de Compra</span>
+                            </h5>
+                            <p class="text-secondary small mb-0">Actualiza las existencias y costos de múltiples productos al mismo tiempo con una sola factura.</p>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
                     <div class="modal-body p-4">
+                        <!-- Metadatos de la factura -->
                         <div class="row g-3 mb-4">
                             <div class="col-12 col-md-4">
-                                <label class="form-label small fw-semibold">N° Factura / Remisión</label>
-                                <input type="text" class="form-control form-control-sm" id="facturaNumInput" placeholder="Ej: FAC-10293">
+                                <label class="form-label small fw-semibold text-secondary mb-1">N° Factura / Remisión</label>
+                                <input type="text" class="form-control form-control-sm rounded-3 fw-semibold" id="facturaNumInput" placeholder="Ej: FAC-10293">
                             </div>
                             <div class="col-12 col-md-4">
-                                <label class="form-label small fw-semibold">Proveedor / Distribuidor</label>
-                                <input type="text" class="form-control form-control-sm" id="facturaProveedorInput" placeholder="Ej: Coca-Cola FEMSA, Cervecería...">
+                                <label class="form-label small fw-semibold text-secondary mb-1">Proveedor / Distribuidor</label>
+                                <input type="text" class="form-control form-control-sm rounded-3 fw-semibold" id="facturaProveedorInput" placeholder="Ej: Coca-Cola FEMSA, Bavaria, Carnes...">
                             </div>
                             <div class="col-12 col-md-4">
-                                <label class="form-label small fw-semibold">Fecha de Compra</label>
-                                <input type="date" class="form-control form-control-sm" id="facturaFechaInput" required>
+                                <label class="form-label small fw-semibold text-secondary mb-1">Fecha de la Factura <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control form-control-sm rounded-3 fw-semibold" id="facturaFechaInput" required>
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="fw-bold mb-0">Renglones de la Factura:</h6>
-                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="agregarFilaFactura()">
-                                <i class="fa-solid fa-plus me-1"></i> Agregar Producto
-                            </button>
+                        <!-- Barra de acciones de la lista -->
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-1">
+                            <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
+                                <i class="fa-solid fa-list-check text-primary"></i>
+                                <span>Productos Incluidos en la Factura:</span>
+                            </h6>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-2 fw-semibold shadow-xs" onclick="cargarTodosLosInventariablesAFactura()" title="Carga todos los productos inventariables a la tabla para actualización rápida">
+                                    <i class="fa-solid fa-bolt text-warning me-1"></i> Cargar Todos los Inventariables
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 fw-semibold shadow-xs" onclick="agregarFilaFactura()">
+                                    <i class="fa-solid fa-plus me-1"></i> Agregar Producto
+                                </button>
+                            </div>
                         </div>
 
-                        <div class="table-responsive border rounded mb-3">
-                            <table class="table table-sm align-middle mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Producto</th>
-                                        <th>Cantidad</th>
-                                        <th>Costo Unit.</th>
-                                        <th class="text-end">Subtotal</th>
-                                        <th class="text-end"></th>
+                        <!-- Tabla interactiva de ítems de la factura -->
+                        <div class="table-responsive border rounded-3 mb-3 bg-white">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light border-bottom">
+                                    <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.75rem;">
+                                        <th class="ps-3 py-2" style="min-width: 250px;">Producto</th>
+                                        <th class="py-2 text-center" style="width: 120px;">Stock Actual</th>
+                                        <th class="py-2 text-center" style="width: 120px;">Cant. Recibida (+)</th>
+                                        <th class="py-2 text-end" style="width: 150px;">Nuevo Costo Unit.</th>
+                                        <th class="py-2 text-end" style="width: 130px;">Subtotal</th>
+                                        <th class="py-2 text-center" style="width: 120px;">Stock Resultante</th>
+                                        <th class="py-2 text-end pe-3" style="width: 50px;"></th>
                                     </tr>
                                 </thead>
-                                <tbody id="facturaItemsBody"></tbody>
+                                <tbody id="facturaItemsBody">
+                                    <!-- Inyectado dinámicamente -->
+                                </tbody>
                             </table>
                         </div>
 
-                        <div class="row align-items-center">
-                            <div class="col-12 col-md-8">
-                                <input type="text" class="form-control form-control-sm" id="facturaNotasInput" placeholder="Observaciones de la factura...">
+                        <!-- Notas y Totalizador -->
+                        <div class="row align-items-center g-3 p-3 bg-light rounded-3 border">
+                            <div class="col-12 col-md-7">
+                                <label class="form-label small fw-semibold text-secondary mb-1">Notas u Observaciones:</label>
+                                <input type="text" class="form-control form-control-sm rounded-3" id="facturaNotasInput" placeholder="Ej: Recibido por cajero principal, pago en efectivo o crédito 15 días...">
                             </div>
-                            <div class="col-12 col-md-4 text-md-end">
-                                <span class="text-muted small">Total Factura:</span>
-                                <h4 class="fw-bold text-success mb-0" id="lblFacturaGranTotal">$ 0</h4>
+                            <div class="col-12 col-md-5 text-md-end">
+                                <div class="small text-secondary fw-semibold mb-0" id="lblFacturaResumenUnidades">
+                                    0 producto(s) | 0 unidades en total
+                                </div>
+                                <div class="d-flex align-items-baseline justify-content-md-end gap-2 mt-1">
+                                    <span class="small fw-bold text-secondary text-uppercase">Total Factura:</span>
+                                    <h3 class="fw-bold text-success mb-0 lh-1" id="lblFacturaGranTotal">$ 0</h3>
+                                </div>
                             </div>
                         </div>
+
                     </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-pos-primary" id="btnGuardarFacturaSubmit">
-                            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Factura e Incrementar Stock
+                    <div class="modal-footer bg-light border-top py-2.5">
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 rounded-3 fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary btn-sm px-4 rounded-3 fw-semibold shadow-xs" id="btnGuardarFacturaSubmit">
+                            <i class="fa-solid fa-floppy-disk me-1.5"></i> Guardar Factura y Actualizar Productos en Lote
                         </button>
                     </div>
                 </form>
@@ -261,51 +356,130 @@
         </div>
     </div>
 
-    <!-- Modal Ajuste Rápido de Stock -->
-    <div class="modal fade" id="modalAjusteStock" tabindex="-1">
+    <!-- ============================================================== -->
+    <!-- MODAL 2: EDITAR COSTO Y STOCK INDIVIDUAL                       -->
+    <!-- ============================================================== -->
+    <div class="modal fade" id="modalEditarCostoStock" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <form id="formAjusteStock" onsubmit="guardarAjusteStock(event)">
-                    <div class="modal-header">
-                        <h5 class="modal-title fw-bold"><i class="fa-solid fa-sliders me-2 text-warning"></i> Ajuste Rápido de Stock</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <div class="modal-content rounded-4 border-0 shadow">
+                <form id="formEditarCostoStock" onsubmit="guardarEdicionCostoStock(event)">
+                    <div class="modal-header bg-light border-bottom py-3">
+                        <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
+                            <i class="fa-solid fa-pen-to-square text-primary"></i>
+                            <span>Editar Costo y Existencias</span>
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
                     <div class="modal-body p-4">
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold">Producto</label>
-                            <select class="form-select form-select-sm" id="ajuste_producto_id" onchange="actualizarInfoProductoAjuste()" required></select>
-                        </div>
-                        <div class="d-flex justify-content-between p-3 bg-light rounded mb-3">
-                            <div>
-                                <span class="small text-muted d-block">Stock Actual</span>
-                                <h5 class="fw-bold mb-0" id="ajuste_stock_actual_display">0</h5>
+                        <input type="hidden" id="edit_producto_id">
+
+                        <!-- Ficha del producto -->
+                        <div class="p-3 bg-light rounded-3 border mb-3">
+                            <div class="d-flex justify-content-between align-items-start mb-1">
+                                <h6 class="fw-bold text-dark mb-0" id="edit_producto_nombre">-</h6>
+                                <span class="badge bg-secondary" id="edit_producto_categoria">-</span>
                             </div>
-                            <div class="text-end">
-                                <span class="small text-muted d-block">Diferencia</span>
-                                <span class="fs-5 fw-bold text-secondary" id="ajuste_diferencia_display">0</span>
+                            <div class="small text-secondary">
+                                Precio de Venta: <strong class="text-dark" id="edit_producto_precio">$ 0</strong>
                             </div>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold">Nuevo Stock Físico</label>
-                            <input type="number" class="form-control" id="ajuste_nuevo_stock" min="0" oninput="calcularDiferenciaAjuste()" required>
+
+                        <!-- Checkbox Es Inventariable -->
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="edit_es_inventariable" checked onchange="toggleCamposInventariable(this.checked)">
+                            <label class="form-check-label small fw-semibold text-dark" for="edit_es_inventariable">
+                                Controlar inventario de este producto
+                            </label>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold">Motivo del Ajuste</label>
-                            <select class="form-select form-select-sm" id="ajuste_motivo_select">
-                                <option value="Conteo Físico / Cuadre de Inventario">Conteo Físico / Cuadre de Inventario</option>
-                                <option value="Merma / Desperdicio">Merma / Desperdicio</option>
-                                <option value="Producto Averiado o Roto">Producto Averiado o Roto</option>
-                                <option value="Vencimiento">Vencimiento</option>
-                                <option value="otro">Otro (Especificar)</option>
-                            </select>
-                            <input type="text" class="form-control form-control-sm mt-2" id="ajuste_motivo_personalizado" placeholder="Escribe el motivo..." style="display: none;">
+
+                        <div id="contenedorCamposInventariables">
+                            <!-- Costo Unitario -->
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold text-secondary mb-1">Costo del Producto (Adquisición) <span class="text-danger">*</span></label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">$</span>
+                                    <input type="number" class="form-control fw-bold text-dark" id="edit_costo_unitario" min="0" step="any" required oninput="calcularMargenModalEdicion()">
+                                </div>
+                                <div class="form-text small mt-1" id="edit_margen_preview">
+                                    Margen estimado: <strong class="text-success">0%</strong>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold text-secondary mb-1">Stock Actual (Físico)</label>
+                                    <input type="number" class="form-control form-control-sm fw-bold" id="edit_stock_actual" min="0" required>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold text-secondary mb-1">Stock Mínimo (Alerta)</label>
+                                    <input type="number" class="form-control form-control-sm" id="edit_stock_minimo" min="0" value="5" required>
+                                </div>
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold text-secondary mb-1">Motivo del Ajuste (Kardex)</label>
+                                <select class="form-select form-select-sm" id="edit_motivo_select">
+                                    <option value="Conteo Físico / Cuadre de Inventario">Conteo Físico / Cuadre de Inventario</option>
+                                    <option value="Actualización de Costo de Compra">Actualización de Costo de Compra</option>
+                                    <option value="Corrección de Existencias">Corrección de Existencias</option>
+                                    <option value="Merma o Desperdicio">Merma o Desperdicio</option>
+                                    <option value="Vencimiento o Avería">Vencimiento o Avería</option>
+                                </select>
+                            </div>
                         </div>
+
                     </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-pos-primary">Aplicar Ajuste</button>
+                    <div class="modal-footer bg-light border-top py-2.5">
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 rounded-3 fw-semibold" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-primary btn-sm px-4 rounded-3 fw-semibold shadow-xs" id="btnGuardarEdicionSubmit">
+                            <i class="fa-solid fa-floppy-disk me-1.5"></i> Guardar Cambios
+                        </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODAL 3: VER DETALLE DE FACTURA DE COMPRA                      -->
+    <!-- ============================================================== -->
+    <div class="modal fade" id="modalDetalleCompra" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header bg-light border-bottom py-3">
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-1" id="detalleCompraTitulo">
+                            <i class="fa-solid fa-receipt text-primary"></i>
+                            <span>Detalle de Factura de Compra</span>
+                        </h5>
+                        <p class="text-secondary small mb-0" id="detalleCompraSubtitulo">-</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="table-responsive border rounded-3 mb-3 bg-white">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light border-bottom">
+                                <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.75rem;">
+                                    <th class="ps-3 py-2">Producto</th>
+                                    <th class="py-2 text-center" style="width: 110px;">Cantidad</th>
+                                    <th class="py-2 text-end" style="width: 140px;">Costo Unit.</th>
+                                    <th class="py-2 text-end pe-3" style="width: 140px;">Subtotal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="detalleCompraItemsBody">
+                                <!-- Inyectado dinámicamente -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded-3 border">
+                        <span class="small fw-bold text-secondary text-uppercase">Total Factura:</span>
+                        <h4 class="fw-bold text-success mb-0" id="detalleCompraTotal">$ 0</h4>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-top py-2.5">
+                    <button type="button" class="btn btn-secondary btn-sm px-4 rounded-3 fw-semibold" data-bs-dismiss="modal">Cerrar</button>
+                </div>
             </div>
         </div>
     </div>
