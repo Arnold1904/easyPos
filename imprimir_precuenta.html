@@ -62,15 +62,15 @@
 
         /* Contenedor del Ticket */
         .ticket {
-            width: 74mm;
+            width: 70mm;
             max-width: 100%;
             background: #ffffff;
-            padding: 14px 14px 14px 10px;
+            padding: 10px 10px 10px 8px;
             color: #000000;
             box-shadow: 0 4px 20px rgba(0,0,0,0.12);
-            font-size: 14.5px;
+            font-size: 13.5px;
             font-weight: bold;
-            line-height: 1.38;
+            line-height: 1.25;
         }
 
         .text-center { text-align: center; }
@@ -78,143 +78,149 @@
         .fw-bold { font-weight: 900; }
 
         .header-stars {
-            font-size: 19px;
+            font-size: 16px;
             font-weight: 900;
-            letter-spacing: 0.5px;
-            margin-bottom: 3px;
+            letter-spacing: 0.3px;
+            margin-bottom: 2px;
         }
 
         .header-subtext {
-            font-size: 12px;
+            font-size: 11px;
             color: #000000;
             font-weight: bold;
-            margin-bottom: 4px;
+            margin-bottom: 2px;
         }
 
         .header-empresa {
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 900;
-            margin-bottom: 10px;
+            margin-bottom: 5px;
         }
 
         /* Caja de Destino (Mesa / Llevar / Domicilio) */
         .mesa-box {
-            border: 3px solid #000000;
-            padding: 10px 12px;
-            margin: 10px 0 12px 0;
+            border: 2px solid #000000;
+            padding: 5px 6px;
+            margin: 5px 0 6px 0;
             text-align: center;
         }
 
         .mesa-text {
-            font-size: 28px;
+            font-size: 22px;
             font-weight: 900;
-            letter-spacing: 1px;
-            line-height: 1.1;
+            letter-spacing: 0.5px;
+            line-height: 1.05;
         }
 
         /* Sección de Metadatos */
         .meta-section {
-            margin: 8px 0 6px 0;
-            font-size: 15px;
+            margin: 4px 0 3px 0;
+            font-size: 13.5px;
             font-weight: bold;
         }
 
         .meta-row {
-            margin-bottom: 4px;
+            margin-bottom: 2px;
             word-break: break-word;
-            font-size: 15px;
+            font-size: 13.5px;
             font-weight: bold;
+            line-height: 1.25;
         }
 
         /* Líneas divisorias */
         .divider-solid {
-            border-top: 3px solid #000000;
-            margin: 10px 0 8px 0;
+            border-top: 2px solid #000000;
+            margin: 5px 0 4px 0;
         }
 
         .table-header {
-            font-size: 15px;
+            font-size: 13.5px;
             font-weight: 900;
-            letter-spacing: 0.3px;
+            letter-spacing: 0.2px;
             display: flex;
             justify-content: space-between;
-            padding: 3px 0;
+            padding: 2px 0;
         }
 
         .divider-dashed {
-            border-top: 2px dashed #000000;
-            margin: 6px 0 10px 0;
+            border-top: 1.5px dashed #000000;
+            margin: 3px 0 5px 0;
         }
 
         /* Lista de productos */
         .item-row {
-            margin-bottom: 11px;
+            margin-bottom: 5px;
         }
 
         .item-main {
             display: flex;
             justify-content: space-between;
             align-items: baseline;
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 900;
+            line-height: 1.25;
         }
 
         .item-name {
             flex: 1;
-            padding-right: 6px;
-            font-size: 16px;
+            padding-right: 4px;
+            font-size: 14px;
             font-weight: 900;
+            word-break: break-word;
         }
 
         .item-subtotal {
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 900;
             white-space: nowrap;
+            padding-right: 2px;
         }
 
         .item-unit-price {
-            font-size: 13px;
+            font-size: 12px;
             font-weight: bold;
-            margin-top: 2px;
-            margin-left: 12px;
+            margin-top: 1px;
+            margin-left: 8px;
         }
 
         .item-detail-box {
             background-color: #f1f5f9;
             border-radius: 4px;
-            padding: 3px 6px;
-            margin-top: 4px;
-            margin-left: 12px;
-            font-size: 13px;
+            padding: 2px 4px;
+            margin-top: 2px;
+            margin-left: 8px;
+            font-size: 12px;
             font-weight: bold;
-            line-height: 1.35;
+            line-height: 1.2;
         }
 
         /* Resumen de Totales */
         .total-row {
             display: flex;
             justify-content: space-between;
-            margin: 4px 0;
-            font-size: 15px;
+            margin: 2px 0;
+            font-size: 13.5px;
             font-weight: bold;
+            padding-right: 2px;
         }
 
         .total-final {
-            font-size: 19px;
+            font-size: 17px;
             font-weight: 900;
-            margin: 6px 0;
+            margin: 4px 0;
+            padding-right: 2px;
         }
 
         .footer-text {
-            font-size: 15px;
+            font-size: 13.5px;
             font-weight: 900;
             text-align: center;
-            margin-top: 10px;
+            margin-top: 6px;
         }
 
         /* Impresión térmica (@media print) */
         @page {
-            size: 76mm auto;
+            size: 70mm auto;
             margin: 0mm;
         }
 
@@ -226,8 +232,8 @@
             }
 
             html, body {
-                width: 74mm !important;
-                max-width: 74mm !important;
+                width: 70mm !important;
+                max-width: 70mm !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #ffffff !important;
@@ -245,9 +251,9 @@
             }
 
             .ticket {
-                width: 72mm !important;
-                max-width: 72mm !important;
-                padding: 3mm 6mm 4mm 2.5mm !important;
+                width: 68mm !important;
+                max-width: 68mm !important;
+                padding: 2mm 5mm 3mm 2mm !important;
                 margin: 0 auto !important;
                 box-shadow: none !important;
                 border: none !important;
