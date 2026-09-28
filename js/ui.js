@@ -102,7 +102,7 @@ const UI = {
                     { id: 'mesas', href: 'mesas.html', label: 'Mesas', icon: 'fa-chair', roles: ['admin', 'mesero', 'cajero'] },
                     { id: 'pedidos', href: 'pedidos.html', label: 'Pedidos', icon: 'fa-receipt', roles: ['admin', 'mesero', 'cajero'] },
                     { id: 'cocina', href: 'cocina.html', label: 'Cocina', icon: 'fa-fire-burner', roles: ['admin', 'cocina'] },
-                    { id: 'caja', href: 'caja.html', label: 'Caja', icon: 'fa-cash-register', roles: ['admin', 'cajero'] },
+                    { id: 'caja', href: 'caja.html', label: 'Caja', icon: 'fa-cash-register', roles: ['admin', 'cajero', 'mesero'] },
                     { id: 'ventas', href: 'ventas.html', label: 'Ventas', icon: 'fa-chart-line', roles: ['admin', 'cajero'] },
                     { id: 'inventario', href: 'inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked', roles: ['admin'] }
                 ]
@@ -204,7 +204,7 @@ const UI = {
                             <i class="fa-solid fa-bars"></i>
                         </button>
                         <h4 class="mb-0 fw-bold" id="paginaTituloDisplay"></h4>
-                        <div id="topbarActionsSlot" class="d-none d-md-flex align-items-center gap-2 ms-2"></div>
+                        <div id="topbarActionsSlot" class="d-flex align-items-center gap-2 ms-2"></div>
                     </div>
                     <div class="d-flex align-items-center gap-3">
                         <!-- Botón Tema Oscuro / Claro -->
@@ -244,6 +244,22 @@ const UI = {
 };
 
 window.UI = UI;
+
+window.manejarErrorImagenProducto = function(img) {
+    if (!img) return;
+    img.style.display = 'none';
+    const parent = img.parentElement;
+    if (parent) {
+        const fbIcon = parent.querySelector('.img-fallback-icon');
+        if (fbIcon) fbIcon.classList.remove('d-none');
+        const fbTable = parent.querySelector('.table-img-fallback');
+        if (fbTable) {
+            fbTable.classList.remove('d-none');
+            fbTable.classList.add('d-flex');
+        }
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     UI.initTheme();
 });

@@ -600,6 +600,11 @@ const DB = {
         const tipo = datos.tipo_pedido || 'mesa';
         const mesaId = (tipo === 'mesa') ? datos.mesa_id : null;
 
+        // Si se indicó explícitamente anexar a un pedido activo (domicilio, llevar o mesa)
+        if (datos.pedido_id_anexo) {
+            return await this.anexarAComanda(datos.pedido_id_anexo, datos.items, datos.usuario_id, datos.notas);
+        }
+
         // Si la mesa ya tiene una comanda activa, anexar los nuevos ítems a la cuenta existente
         if (tipo === 'mesa' && mesaId) {
             const pedidoActivo = await this.obtenerPedidoActivoPorMesa(mesaId);
@@ -1129,8 +1134,8 @@ const DB = {
                 *,
                 mesas ( numero ),
                 pedido_detalles (
-                    cantidad, subtotal,
-                    productos ( nombre )
+                    id, cantidad, precio_unitario, subtotal, sabores,
+                    productos ( id, nombre, precio )
                 )
             `)
             .eq('estado', 'pagado')
@@ -1141,6 +1146,46 @@ const DB = {
 
         const { data, error } = await query;
         return error ? [] : (data || []);
+    },
+
+    async obtenerProductosMasVendidos(filtroMes) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        let fechaIni, fechaFin;
+        if (filtroMes && filtroMes.includes('-')) {
+            const [y, m] = filtroMes.split('-');
+            const year = parseInt(y);
+            const month = parseInt(m);
+            fechaIni = `${year}-${String(month).padStart(2, '0')}-01T00:00:00`;
+            const lastDay = new Date(year, month, 0).getDate();
+            fechaFin = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59`;
+        } else {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = now.getMonth() + 1;
+            fechaIni = `${year}-${String(month).padStart(2, '0')}-01T00:00:00`;
+            const lastDay = new Date(year, month, 0).getDate();
+            fechaFin = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59`;
+        }
+
+        const { data, error } = await sb
+            .from('pedido_detalles')
+            .select(`
+                id, cantidad, precio_unitario, subtotal, sabores, notas, producto_id,
+                productos ( id, nombre, precio, categorias ( nombre ) ),
+                pedidos!inner ( id, estado, creado_en )
+            `)
+            .eq('pedidos.estado', 'pagado')
+            .gte('pedidos.creado_en', fechaIni)
+            .lte('pedidos.creado_en', fechaFin);
+
+        if (error) {
+            console.error('Error obteniendo productos más vendidos:', error);
+            return [];
+        }
+
+        return data || [];
     },
 
     async obtenerTurnosHistorial(limit = 30) {

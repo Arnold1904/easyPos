@@ -1,6 +1,6 @@
 /**
  * CAJA Y COBROS CONTROLLER (caja.js)
- * Control de turnos, arqueos, KPIs y cobro multipagos para comandas activas
+ * Control de turnos, arqueos, KPIs y panel lateral de cobro multipagos en tiempo real
  */
 
 let turnoActivo = null;
@@ -11,7 +11,7 @@ let filtroActual = 'todos';
 let textoBusqueda = '';
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!Auth.protegerVista(['admin', 'cajero'])) return;
+    if (!Auth.protegerVista(['admin', 'cajero', 'mesero'])) return;
 
     UI.renderSidebar('caja');
     const tituloDisplay = document.getElementById('paginaTituloDisplay');
@@ -32,106 +32,52 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // -----------------------------------------------------------------
-// 1. ESTADO DE CAJA Y KPIS
+// 1. ESTADO DE CAJA Y CONTROLES
 // -----------------------------------------------------------------
 async function cargarEstadoCaja() {
     resumenCaja = await DB.obtenerResumenCaja();
     turnoActivo = resumenCaja?.turno || null;
 
-    const banner = document.getElementById('bannerEstadoTurno');
+    const badgeTurno = document.getElementById('badgeEstadoTurnoCaja');
     const headerActions = document.getElementById('cajaHeaderActions');
-    const kpiVentas = document.getElementById('kpiVentasTurno');
-    const kpiEfectivo = document.getElementById('kpiEfectivoCaja');
-
-    if (kpiVentas) kpiVentas.textContent = `${MONEDA} ${numberFormat(resumenCaja?.ventasTotal || 0)}`;
-    if (kpiEfectivo) kpiEfectivo.textContent = `${MONEDA} ${numberFormat(resumenCaja?.efectivoEnCaja || 0)}`;
+    const banner = document.getElementById('bannerEstadoTurno');
+    if (banner) banner.innerHTML = '';
 
     if (turnoActivo) {
-        const cajero = turnoActivo.usuarios?.nombre || Auth.obtenerUsuarioActual()?.nombre || 'Cajero';
-        const horaApertura = new Date(turnoActivo.fecha_apertura).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-        if (banner) {
-            banner.innerHTML = `
-                <div class="card border-0 shadow-sm rounded-4 overflow-hidden" style="background: linear-gradient(135deg, #065f46 0%, #047857 100%); color: #ffffff;">
-                    <div class="card-body p-3 p-md-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="bg-white text-success rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 52px; height: 52px; min-width: 52px;">
-                                <i class="fa-solid fa-cash-register fs-4 text-success"></i>
-                            </div>
-                            <div>
-                                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                    <span class="badge bg-white text-success fw-bold text-uppercase px-2.5 py-1">Turno Abierto #${turnoActivo.id}</span>
-                                    <span class="small opacity-90"><i class="fa-solid fa-user me-1"></i>${escapeHtml(cajero)}</span>
-                                    <span class="small opacity-90"><i class="fa-solid fa-clock me-1"></i>Apertura: ${horaApertura}</span>
-                                </div>
-                                <div class="small opacity-90">
-                                    Base Inicial: <b>${MONEDA} ${numberFormat(turnoActivo.monto_inicial)}</b> | 
-                                    Efectivo en Caja: <b>${MONEDA} ${numberFormat(resumenCaja?.efectivoEnCaja || 0)}</b> | 
-                                    Gastos Menores: <b>${MONEDA} ${numberFormat(resumenCaja?.gastosTotal || 0)}</b>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <button type="button" class="btn btn-sm btn-light fw-semibold d-flex align-items-center gap-1.5 shadow-sm rounded-3 px-3 py-2" onclick="abrirModalGasto()">
-                                <i class="fa-solid fa-minus-circle text-danger"></i>
-                                <span>Registrar Gasto</span>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-light fw-semibold d-flex align-items-center gap-1.5 rounded-3 px-3 py-2" onclick="abrirModalCierreCaja()">
-                                <i class="fa-solid fa-lock"></i>
-                                <span>Cerrar Caja / Arqueo</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
+        if (badgeTurno) {
+            badgeTurno.className = 'badge bg-success-subtle text-success border border-success fw-bold px-2.5 py-1.5';
+            badgeTurno.innerHTML = `<i class="fa-solid fa-circle text-success me-1 fa-2xs"></i> Turno #${turnoActivo.id} Abierto`;
         }
 
         if (headerActions) {
             headerActions.innerHTML = `
-                <button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 rounded-3 fw-semibold bg-white shadow-sm d-flex align-items-center gap-2" onclick="abrirModalGasto()">
+                <button type="button" class="btn btn-outline-danger btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="abrirModalGasto()">
                     <i class="fa-solid fa-minus-circle"></i>
                     <span>+ Gasto</span>
                 </button>
-                <button type="button" class="btn btn-warning btn-sm px-3 py-2 rounded-3 fw-semibold shadow-sm d-flex align-items-center gap-2" onclick="abrirModalCierreCaja()">
+                <button type="button" class="btn btn-warning btn-sm px-3 py-1.5 rounded-3 fw-semibold shadow-xs d-flex align-items-center gap-1.5" onclick="abrirModalCierreCaja()">
                     <i class="fa-solid fa-lock"></i>
                     <span>Cerrar Turno</span>
                 </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2 rounded-3 fw-semibold bg-white shadow-sm d-flex align-items-center gap-2" onclick="cargarPedidosPendientes()">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="cargarPedidosPendientes()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Actualizar</span>
                 </button>
             `;
         }
     } else {
-        if (banner) {
-            banner.innerHTML = `
-                <div class="card border-0 shadow-sm bg-warning-subtle border-warning rounded-4">
-                    <div class="card-body p-3 p-md-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="bg-warning text-dark rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 52px; height: 52px; min-width: 52px;">
-                                <i class="fa-solid fa-lock fs-4"></i>
-                            </div>
-                            <div>
-                                <h5 class="fw-bold mb-1 text-warning-emphasis">Caja Cerrada</h5>
-                                <small class="text-secondary">Debes abrir un turno para registrar cobros, salidas de efectivo y cuadre de caja.</small>
-                            </div>
-                        </div>
-                        <button type="button" class="btn btn-pos-primary btn-sm px-4 py-2.5 rounded-3 fw-bold shadow-sm d-flex align-items-center gap-2" onclick="abrirModalApertura()">
-                            <i class="fa-solid fa-key"></i>
-                            <span>Abrir Turno de Caja</span>
-                        </button>
-                    </div>
-                </div>
-            `;
+        if (badgeTurno) {
+            badgeTurno.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning fw-bold px-2.5 py-1.5';
+            badgeTurno.innerHTML = `<i class="fa-solid fa-lock me-1"></i> Caja Cerrada`;
         }
 
         if (headerActions) {
             headerActions.innerHTML = `
-                <button type="button" class="btn btn-pos-primary btn-sm px-3 py-2 rounded-3 fw-bold shadow-sm d-flex align-items-center gap-2" onclick="abrirModalApertura()">
+                <button type="button" class="btn btn-pos-primary btn-sm px-3.5 py-1.5 rounded-3 fw-bold shadow-xs d-flex align-items-center gap-1.5" onclick="abrirModalApertura()">
                     <i class="fa-solid fa-key"></i>
                     <span>Abrir Turno</span>
                 </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2 rounded-3 fw-semibold bg-white shadow-sm d-flex align-items-center gap-2" onclick="cargarPedidosPendientes()">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="cargarPedidosPendientes()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Actualizar</span>
                 </button>
@@ -159,6 +105,22 @@ async function cargarPedidosPendientes(showLoading = true) {
     if (kpiTot) kpiTot.textContent = `${MONEDA} ${numberFormat(totalPorCobrar)}`;
 
     renderPedidosCobro();
+
+    // Si había un pedido seleccionado y aún existe, mantenerlo; sino, seleccionar el primero
+    if (pedidoCobroActual) {
+        const existe = pedidosPorCobrar.find(p => p.id === pedidoCobroActual.id);
+        if (existe) {
+            seleccionarPedidoParaCobro(existe.id, false);
+        } else if (pedidosPorCobrar.length > 0) {
+            seleccionarPedidoParaCobro(pedidosPorCobrar[0].id, false);
+        } else {
+            limpiarPanelCobro();
+        }
+    } else if (pedidosPorCobrar.length > 0) {
+        seleccionarPedidoParaCobro(pedidosPorCobrar[0].id, false);
+    } else {
+        limpiarPanelCobro();
+    }
 }
 
 function filtrarCuentas(tipo, btnEl) {
@@ -249,75 +211,39 @@ function renderPedidosCobro() {
         // Cálculo de minutos transcurridos
         const fechaIni = p.creado_en || p.fecha_hora;
         const minutosTranscurridos = fechaIni ? Math.max(0, Math.floor((Date.now() - new Date(fechaIni).getTime()) / 60000)) : 0;
-        const tiempoTexto = minutosTranscurridos < 60 ? `⏱️ Hace ${minutosTranscurridos} min` : `⏱️ Hace ${Math.floor(minutosTranscurridos / 60)}h ${minutosTranscurridos % 60}m`;
+        const tiempoTexto = minutosTranscurridos < 60 ? `⏱️ Hace ${minutosTranscurridos}m` : `⏱️ Hace ${Math.floor(minutosTranscurridos / 60)}h ${minutosTranscurridos % 60}m`;
 
         const mesero = p.usuarios?.nombre || p.atendido_por || 'Mesero General';
         const detalles = p.pedido_detalles || p.items || [];
-
-        // Preview de productos
-        let itemsHtml = '';
-        detalles.forEach(it => {
-            const cant = it.cantidad || 1;
-            const sub = it.subtotal || (cant * (it.precio_unitario || it.productos?.precio || 0));
-            const prodNombre = it.productos?.nombre || it.nombre || 'Producto';
-            let extras = '';
-            if (it.sabores) extras += `<div class="text-muted" style="font-size: 0.72rem;">• Sabores: ${escapeHtml(Array.isArray(it.sabores) ? it.sabores.join(', ') : it.sabores)}</div>`;
-            if (it.notas) extras += `<div class="text-secondary fst-italic" style="font-size: 0.72rem;">• Nota: ${escapeHtml(it.notas)}</div>`;
-
-            itemsHtml += `
-                <div class="py-1.5 border-bottom d-flex justify-content-between align-items-start gap-2" style="font-size: 0.84rem;">
-                    <div class="flex-grow-1">
-                        <strong class="text-dark">[${cant}] ${escapeHtml(prodNombre)}</strong>
-                        ${extras}
-                    </div>
-                    <span class="fw-bold text-dark text-nowrap">$ ${numberFormat(sub)}</span>
-                </div>
-            `;
-        });
+        const isSelected = pedidoCobroActual && pedidoCobroActual.id === p.id;
 
         html += `
-            <div class="col-12 col-md-6 col-xl-4">
-                <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden d-flex flex-column bg-white">
-                    <!-- Cabecera de la Comanda -->
+            <div class="col-12 col-md-6">
+                <div class="card h-100 shadow-sm rounded-4 overflow-hidden d-flex flex-column bg-white cobro-card-item ${isSelected ? 'selected' : ''}" id="cardPedidoCobro_${p.id}" onclick="seleccionarPedidoParaCobro(${p.id})">
+                    <!-- Cabecera de la Tarjeta -->
                     <div class="card-header bg-light border-bottom p-3 d-flex justify-content-between align-items-center">
                         <div class="d-flex align-items-center gap-2">
                             ${badgeTipo}
                             <span class="fw-bold text-dark small">#${p.id}</span>
                         </div>
-                        <span class="badge bg-white text-secondary border px-2 py-1 small fw-semibold">${tiempoTexto}</span>
+                        <span class="badge bg-white text-secondary border px-2 py-1 small fw-semibold" style="font-size: 0.75rem;">${tiempoTexto}</span>
                     </div>
 
                     <!-- Datos del Pedido -->
-                    <div class="px-3 pt-2 pb-1">
-                        <div class="d-flex justify-content-between align-items-center text-secondary small">
-                            <span><i class="fa-solid fa-user me-1 text-primary"></i>${escapeHtml(mesero)}</span>
-                            ${p.cliente_nombre ? `<span><i class="fa-solid fa-tag me-1"></i>${escapeHtml(p.cliente_nombre)}</span>` : ''}
-                        </div>
-                    </div>
-
-                    <!-- Lista de Productos en la Comanda (Scrollable) -->
-                    <div class="card-body p-3 pt-1 flex-grow-1">
-                        <div class="border rounded-3 p-2 bg-light bg-opacity-50 overflow-auto" style="max-height: 160px; scrollbar-width: thin;">
-                            ${itemsHtml || '<div class="text-muted small text-center py-2">Sin productos</div>'}
-                        </div>
-                    </div>
-
-                    <!-- Pie de la Tarjeta con Total y Acciones -->
-                    <div class="card-footer bg-white border-top p-3 pt-2 mt-auto">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="text-secondary fw-semibold">Total a Cobrar:</span>
-                            <strong class="fs-4 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</strong>
+                    <div class="card-body p-3 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-center text-secondary small mb-2">
+                            <span class="text-truncate" style="max-width: 140px;"><i class="fa-solid fa-user me-1 text-primary"></i>${escapeHtml(mesero)}</span>
+                            ${p.cliente_nombre ? `<span class="text-truncate fw-semibold" style="max-width: 130px;"><i class="fa-solid fa-tag me-1"></i>${escapeHtml(p.cliente_nombre)}</span>` : ''}
                         </div>
 
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-outline-secondary btn-sm flex-fill py-2 fw-semibold d-flex align-items-center justify-content-center gap-1.5 rounded-3 shadow-sm bg-white" onclick="imprimirPrecuentaDesdeCaja(${p.id})" title="Imprimir Precuenta para el cliente">
-                                <i class="fa-solid fa-print text-secondary"></i>
-                                <span>Precuenta</span>
-                            </button>
-                            <button type="button" class="btn btn-success btn-sm flex-fill py-2 fw-bold d-flex align-items-center justify-content-center gap-1.5 rounded-3 shadow-sm text-white" style="background-color: #10b981; border: none;" onclick="iniciarCobroPedido(${p.id})">
-                                <i class="fa-solid fa-cash-register"></i>
-                                <span>Cobrar Cuenta</span>
-                            </button>
+                        <div class="text-muted small mb-2">
+                            <i class="fa-solid fa-box-open me-1"></i>${detalles.length} producto(s) ordenado(s)
+                        </div>
+
+                        <!-- Total en Grande -->
+                        <div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center">
+                            <span class="small text-secondary fw-semibold">Total:</span>
+                            <strong class="fs-5 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</strong>
                         </div>
                     </div>
                 </div>
@@ -329,221 +255,284 @@ function renderPedidosCobro() {
 }
 
 // -----------------------------------------------------------------
-// 3. IMPRESIÓN DE PRECUENTA DESDE CAJA
+// 3. SELECCIÓN DE COMANDA Y ACTUALIZACIÓN DINÁMICA DEL PANEL DERECHO
 // -----------------------------------------------------------------
-function imprimirPrecuentaDesdeCaja(pedidoId) {
-    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
-}
-
-function imprimirPrecuentaDesdeModalCobro() {
-    if (pedidoCobroActual) {
-        imprimirPrecuentaDesdeCaja(pedidoCobroActual.id);
-    }
-}
-
-// -----------------------------------------------------------------
-// 4. MODAL DE COBRO CON SOPORTE MULTIPAGOS AVANZADO
-// -----------------------------------------------------------------
-function iniciarCobroPedido(pedidoId) {
-    if (!turnoActivo) {
-        posAlert('Debes abrir un turno de caja antes de registrar cobros');
-        return;
-    }
-
+function seleccionarPedidoParaCobro(pedidoId, smoothScroll = true) {
     const p = pedidosPorCobrar.find(x => x.id === pedidoId);
     if (!p) return;
 
     pedidoCobroActual = p;
 
-    // Destino en cabecera
-    const badgeDest = document.getElementById('modalCobroDestinoBadge');
+    // Resaltar tarjeta seleccionada en la grilla izquierda
+    document.querySelectorAll('.cobro-card-item').forEach(card => card.classList.remove('selected'));
+    const selectedCard = document.getElementById(`cardPedidoCobro_${p.id}`);
+    if (selectedCard) selectedCard.classList.add('selected');
+
+    // Mostrar panel activo y ocultar empty state
+    const emptyState = document.getElementById('cobroEmptyState');
+    const activeContent = document.getElementById('cobroActiveContent');
+    if (emptyState) {
+        emptyState.classList.add('d-none');
+        emptyState.classList.remove('d-flex');
+    }
+    if (activeContent) {
+        activeContent.classList.remove('d-none');
+        activeContent.classList.add('d-flex');
+    }
+
+    // Badge de destino en cabecera
+    const badgeDest = document.getElementById('panelCobroDestinoBadge');
     if (badgeDest) {
         if (p.tipo_pedido === 'mesa') {
             const num = p.mesas?.numero || p.mesa_numero || '--';
             badgeDest.textContent = `MESA ${num}`;
-            badgeDest.className = 'badge bg-primary px-2.5 py-1.5 fs-6';
+            badgeDest.className = 'badge bg-primary px-2.5 py-1.5 fs-6 fw-bold';
         } else if (p.tipo_pedido === 'llevar') {
             badgeDest.textContent = 'PARA LLEVAR';
-            badgeDest.className = 'badge bg-warning text-dark px-2.5 py-1.5 fs-6';
+            badgeDest.className = 'badge bg-warning text-dark px-2.5 py-1.5 fs-6 fw-bold';
         } else {
             badgeDest.textContent = 'DOMICILIO';
-            badgeDest.className = 'badge bg-info text-white px-2.5 py-1.5 fs-6';
+            badgeDest.className = 'badge bg-info text-white px-2.5 py-1.5 fs-6 fw-bold';
         }
     }
 
-    document.getElementById('modalCobroPedidoId').textContent = `#${p.id}`;
+    document.getElementById('panelCobroPedidoId').textContent = `#${p.id}`;
     const mesero = p.usuarios?.nombre || p.atendido_por || 'Mesero General';
     const cli = p.cliente_nombre ? ` | Cliente: ${p.cliente_nombre}` : '';
-    document.getElementById('modalCobroSubheader').textContent = `Atendido por: ${mesero}${cli}`;
+    document.getElementById('panelCobroSubheader').textContent = `Atendido por: ${mesero}${cli}`;
 
+    // Total a cobrar
     const totalNum = parseFloat(p.total || 0);
-    const lblTotal = document.getElementById('modalCobroTotal');
+    const lblTotal = document.getElementById('panelCobroTotal');
     lblTotal.textContent = `${MONEDA} ${numberFormat(totalNum)}`;
     lblTotal.setAttribute('data-total', totalNum);
 
-    // Ocultar info de división
-    const divInfo = document.getElementById('txtDivisionCuentaInfo');
-    if (divInfo) {
-        divInfo.style.display = 'none';
-        divInfo.textContent = '';
+    // Detalle de productos de la orden seleccionada
+    const detalles = p.pedido_detalles || p.items || [];
+    const lblCant = document.getElementById('lblCantItemsPanel');
+    if (lblCant) lblCant.textContent = detalles.length;
+
+    const containerItems = document.getElementById('panelItemsListContainer');
+    if (containerItems) {
+        let htmlItems = '';
+        detalles.forEach(it => {
+            const cant = it.cantidad || 1;
+            const sub = it.subtotal || (cant * (it.precio_unitario || it.productos?.precio || 0));
+            const prodNombre = it.productos?.nombre || it.nombre || 'Producto';
+            let extras = '';
+            if (it.sabores) extras += `<div class="text-muted" style="font-size: 0.7rem;">• Sabores: ${escapeHtml(Array.isArray(it.sabores) ? it.sabores.join(', ') : it.sabores)}</div>`;
+            if (it.notas) extras += `<div class="text-secondary fst-italic" style="font-size: 0.7rem;">• Nota: ${escapeHtml(it.notas)}</div>`;
+
+            htmlItems += `
+                <div class="py-1 border-bottom d-flex justify-content-between align-items-start gap-2" style="font-size: 0.8rem;">
+                    <div class="flex-grow-1">
+                        <strong class="text-dark">[${cant}] ${escapeHtml(prodNombre)}</strong>
+                        ${extras}
+                    </div>
+                    <span class="fw-bold text-dark text-nowrap">$ ${numberFormat(sub)}</span>
+                </div>
+            `;
+        });
+        containerItems.innerHTML = htmlItems || '<div class="text-muted small text-center py-2">Sin productos</div>';
     }
 
-    // Por defecto: Todo en Efectivo
+    // Por defecto: Todo en Efectivo para cobro ultra rápido
     seleccionarMetodoRapido('efectivo');
 
-    const modal = new bootstrap.Modal(document.getElementById('modalCobrarPedido'));
-    modal.show();
+    // En pantallas móviles / tablets (< 992px), deslizar hacia el panel
+    if (smoothScroll && window.innerWidth < 992) {
+        document.getElementById('panelCobroActivo')?.scrollIntoView({ behavior: 'smooth' });
+    }
 }
 
+function limpiarPanelCobro() {
+    pedidoCobroActual = null;
+    document.querySelectorAll('.cobro-card-item').forEach(card => card.classList.remove('selected'));
+    const emptyState = document.getElementById('cobroEmptyState');
+    const activeContent = document.getElementById('cobroActiveContent');
+    if (emptyState) {
+        emptyState.classList.remove('d-none');
+        emptyState.classList.add('d-flex');
+    }
+    if (activeContent) {
+        activeContent.classList.add('d-none');
+        activeContent.classList.remove('d-flex');
+    }
+}
+
+function imprimirPrecuentaDesdePanel() {
+    if (pedidoCobroActual) {
+        window.open(`imprimir_precuenta.html?id=${pedidoCobroActual.id}&auto=true`, `precuenta_${pedidoCobroActual.id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    }
+}
+
+// -----------------------------------------------------------------
+// -----------------------------------------------------------------
+// 4. MÉTODOS DE PAGO Y CÁLCULO EN TIEMPO REAL
+// -----------------------------------------------------------------
+let metodoCobroActivo = 'efectivo';
+
 function seleccionarMetodoRapido(metodo) {
-    const total = parseFloat(document.getElementById('modalCobroTotal')?.getAttribute('data-total') || 0);
+    metodoCobroActivo = metodo;
+    const total = parseFloat(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || 0);
+
+    const vistaEf = document.getElementById('vistaPagoEfectivo');
+    const vistaTar = document.getElementById('vistaPagoTarjeta');
+    const vistaTrf = document.getElementById('vistaPagoTransferencia');
+    const vistaMix = document.getElementById('vistaPagoMixto');
 
     const inputEf = document.getElementById('pagoEfectivoInput');
     const inputTar = document.getElementById('pagoTarjetaInput');
     const inputTrf = document.getElementById('pagoTransferenciaInput');
-    const inputRecibido = document.getElementById('efectivoRecibidoInput');
+    const inputRecibidoSimple = document.getElementById('efectivoRecibidoSimpleInput');
+    const btn = document.getElementById('btnConfirmarCobro');
 
+    // Desactivar botones de método
     document.querySelectorAll('.btn-quick-pay').forEach(b => b.classList.remove('active'));
+
+    // Ocultar todas las vistas
+    if (vistaEf) vistaEf.classList.add('d-none');
+    if (vistaTar) vistaTar.classList.add('d-none');
+    if (vistaTrf) vistaTrf.classList.add('d-none');
+    if (vistaMix) vistaMix.classList.add('d-none');
 
     if (metodo === 'efectivo') {
         document.getElementById('btnQuickEf')?.classList.add('active');
-        if (inputEf) inputEf.value = total;
-        if (inputTar) inputTar.value = '0';
-        if (inputTrf) inputTrf.value = '0';
-        if (inputRecibido) inputRecibido.value = total;
+        if (vistaEf) vistaEf.classList.remove('d-none');
+        if (inputRecibidoSimple) inputRecibidoSimple.value = total;
+        calcularCambioEfectivoSimple();
     } else if (metodo === 'tarjeta') {
         document.getElementById('btnQuickTar')?.classList.add('active');
-        if (inputEf) inputEf.value = '0';
-        if (inputTar) inputTar.value = total;
-        if (inputTrf) inputTrf.value = '0';
-        if (inputRecibido) inputRecibido.value = '0';
+        if (vistaTar) vistaTar.classList.remove('d-none');
+        const lblTar = document.getElementById('lblTotalTarjetaView');
+        if (lblTar) lblTar.textContent = `${MONEDA} ${numberFormat(total)}`;
+        if (btn) btn.disabled = false;
     } else if (metodo === 'transferencia') {
         document.getElementById('btnQuickTrf')?.classList.add('active');
-        if (inputEf) inputEf.value = '0';
-        if (inputTar) inputTar.value = '0';
-        if (inputTrf) inputTrf.value = total;
-        if (inputRecibido) inputRecibido.value = '0';
+        if (vistaTrf) vistaTrf.classList.remove('d-none');
+        const lblTrf = document.getElementById('lblTotalTransferenciaView');
+        if (lblTrf) lblTrf.textContent = `${MONEDA} ${numberFormat(total)}`;
+        if (btn) btn.disabled = false;
     } else if (metodo === 'mixto') {
         document.getElementById('btnQuickMix')?.classList.add('active');
-        // Deja los campos libres para distribuir
+        if (vistaMix) vistaMix.classList.remove('d-none');
+        // Los 3 campos aparecen completamente en blanco como solicitó el usuario
+        if (inputEf) inputEf.value = '';
+        if (inputTrf) inputTrf.value = '';
+        if (inputTar) inputTar.value = '';
+        calcularBalanceMultipago();
     }
-
-    calcularBalanceMultipago();
 }
 
-function llenarRestanteEn(metodo) {
-    const total = parseFloat(document.getElementById('modalCobroTotal')?.getAttribute('data-total') || 0);
-    const ef = parseFloat(document.getElementById('pagoEfectivoInput')?.value || 0);
-    const tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
-    const trf = parseFloat(document.getElementById('pagoTransferenciaInput')?.value || 0);
+function calcularCambioEfectivoSimple() {
+    const total = parseFloat(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || 0);
+    const inputRecibido = document.getElementById('efectivoRecibidoSimpleInput');
+    const lblCambio = document.getElementById('lblCambioSimple');
+    const valorRecibido = parseFloat(inputRecibido?.value || 0);
 
-    if (metodo === 'efectivo') {
-        const restante = Math.max(0, total - (tar + trf));
-        document.getElementById('pagoEfectivoInput').value = restante;
-        document.getElementById('efectivoRecibidoInput').value = restante;
-    } else if (metodo === 'tarjeta') {
-        const restante = Math.max(0, total - (ef + trf));
-        document.getElementById('pagoTarjetaInput').value = restante;
-    } else if (metodo === 'transferencia') {
-        const restante = Math.max(0, total - (ef + tar));
-        document.getElementById('pagoTransferenciaInput').value = restante;
+    const cambio = Math.max(0, valorRecibido - total);
+    if (lblCambio) lblCambio.textContent = `${MONEDA} ${numberFormat(cambio)}`;
+
+    const btn = document.getElementById('btnConfirmarCobro');
+    if (btn) {
+        btn.disabled = (valorRecibido < total);
     }
-
-    // Activar botón de mixto
-    document.querySelectorAll('.btn-quick-pay').forEach(b => b.classList.remove('active'));
-    document.getElementById('btnQuickMix')?.classList.add('active');
-
-    calcularBalanceMultipago();
 }
 
 function ponerEfectivoRecibido(monto) {
-    const inputEf = document.getElementById('pagoEfectivoInput');
-    const inputRecibido = document.getElementById('efectivoRecibidoInput');
-    if (!inputRecibido) return;
+    const total = parseFloat(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || 0);
+    const inputRecibidoSimple = document.getElementById('efectivoRecibidoSimpleInput');
+    const valorAsignar = (monto === 'exacto') ? total : monto;
 
-    if (monto === 'exacto') {
-        inputRecibido.value = inputEf ? inputEf.value : 0;
-    } else {
-        inputRecibido.value = monto;
-    }
-
-    calcularBalanceMultipago();
-}
-
-function dividirCuenta(partes) {
-    const total = parseFloat(document.getElementById('modalCobroTotal')?.getAttribute('data-total') || 0);
-    if (total <= 0 || partes <= 0) return;
-
-    const porPersona = Math.ceil(total / partes);
-    const divInfo = document.getElementById('txtDivisionCuentaInfo');
-    if (divInfo) {
-        divInfo.innerHTML = `👥 ${partes} personas: <b>${MONEDA} ${numberFormat(porPersona)}</b> cada una`;
-        divInfo.style.display = 'block';
+    if (inputRecibidoSimple) {
+        inputRecibidoSimple.value = valorAsignar;
+        calcularCambioEfectivoSimple();
     }
 }
 
 function calcularBalanceMultipago() {
-    const total = parseFloat(document.getElementById('modalCobroTotal')?.getAttribute('data-total') || 0);
+    const total = parseFloat(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || 0);
     const ef = parseFloat(document.getElementById('pagoEfectivoInput')?.value || 0);
-    const tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
     const trf = parseFloat(document.getElementById('pagoTransferenciaInput')?.value || 0);
-    const recibido = parseFloat(document.getElementById('efectivoRecibidoInput')?.value || 0);
+    const tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
 
-    const totalAsignado = ef + tar + trf;
+    const totalAsignado = ef + trf + tar;
     const diferencia = total - totalAsignado;
-    const cambio = (ef > 0 && recibido > ef) ? (recibido - ef) : 0;
 
-    // Actualizar labels
-    document.getElementById('lblCambioDevolver').textContent = `${MONEDA} ${numberFormat(cambio)}`;
-    document.getElementById('lblTotalAsignado').textContent = `${MONEDA} ${numberFormat(totalAsignado)}`;
-    document.getElementById('lblFaltanteCobro').textContent = `${MONEDA} ${numberFormat(Math.max(0, diferencia))}`;
-
-    const boxBalance = document.getElementById('boxBalanceCobro');
-    const icono = document.getElementById('iconoEstadoCobro');
-    const textoEstado = document.getElementById('lblEstadoCobroTexto');
+    const lblTexto = document.getElementById('lblTextoEstadoMixto');
+    const lblFaltante = document.getElementById('lblFaltanteMixto');
+    const secBalance = document.getElementById('secBalanceMixto');
     const btn = document.getElementById('btnConfirmarCobro');
 
-    if (Math.abs(diferencia) < 0.01) {
-        // Cuadre exacto
-        btn.disabled = false;
-        boxBalance.style.backgroundColor = '#ecfdf5';
-        boxBalance.className = 'p-3 rounded-4 border border-success d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-sm';
-        icono.style.background = '#10b981';
-        icono.style.color = '#ffffff';
-        icono.innerHTML = '<i class="fa-solid fa-circle-check fs-5"></i>';
-        textoEstado.innerHTML = `<span class="text-success fw-bold">Cuenta 100% cubierta y lista para cobrar</span>`;
+    if (Math.abs(diferencia) < 0.01 && totalAsignado > 0) {
+        // Cubierto 100%
+        if (lblTexto) lblTexto.innerHTML = '<i class="fa-solid fa-circle-check text-success me-1"></i> Total cubierto:';
+        if (lblFaltante) {
+            lblFaltante.textContent = `${MONEDA} ${numberFormat(totalAsignado)}`;
+            lblFaltante.className = 'fs-6 fw-bold text-success';
+        }
+        if (secBalance) secBalance.className = 'p-2.5 rounded-3 bg-success bg-opacity-10 border border-success d-flex justify-content-between align-items-center';
+        if (btn) btn.disabled = false;
     } else if (diferencia > 0) {
-        // Falta dinero por asignar
-        btn.disabled = true;
-        boxBalance.style.backgroundColor = '#fffbeb';
-        boxBalance.className = 'p-3 rounded-4 border border-warning d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-sm';
-        icono.style.background = '#f59e0b';
-        icono.style.color = '#ffffff';
-        icono.innerHTML = '<i class="fa-solid fa-triangle-exclamation fs-5"></i>';
-        textoEstado.innerHTML = `<span class="text-warning-emphasis fw-bold">Faltan ${MONEDA} ${numberFormat(diferencia)} por asignar</span>`;
+        // Falta dinero
+        if (lblTexto) lblTexto.innerHTML = '<i class="fa-solid fa-clock text-secondary me-1"></i> Falta por cubrir:';
+        if (lblFaltante) {
+            lblFaltante.textContent = `${MONEDA} ${numberFormat(diferencia)}`;
+            lblFaltante.className = 'fs-6 fw-bold text-danger';
+        }
+        if (secBalance) secBalance.className = 'p-2.5 rounded-3 bg-light border border-warning d-flex justify-content-between align-items-center';
+        if (btn) btn.disabled = true;
     } else {
-        // Se asignó más del total
-        btn.disabled = true;
-        boxBalance.style.backgroundColor = '#fef2f2';
-        boxBalance.className = 'p-3 rounded-4 border border-danger d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-sm';
-        icono.style.background = '#ef4444';
-        icono.style.color = '#ffffff';
-        icono.innerHTML = '<i class="fa-solid fa-circle-xmark fs-5"></i>';
-        textoEstado.innerHTML = `<span class="text-danger fw-bold">Excedido por ${MONEDA} ${numberFormat(Math.abs(diferencia))}</span>`;
+        // Excedido
+        if (lblTexto) lblTexto.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Excedido por:';
+        if (lblFaltante) {
+            lblFaltante.textContent = `${MONEDA} ${numberFormat(Math.abs(diferencia))}`;
+            lblFaltante.className = 'fs-6 fw-bold text-danger';
+        }
+        if (secBalance) secBalance.className = 'p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex justify-content-between align-items-center';
+        if (btn) btn.disabled = true;
     }
 }
 
+// -----------------------------------------------------------------
+// 5. PROCESAR COBRO Y LIBERAR MESA
+// -----------------------------------------------------------------
 async function procesarPagoPedido() {
-    if (!pedidoCobroActual) return;
+    if (!turnoActivo) {
+        posAlert('Debes abrir un turno de caja antes de registrar cobros');
+        return;
+    }
 
-    const ef = parseFloat(document.getElementById('pagoEfectivoInput')?.value || 0);
-    const tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
-    const trf = parseFloat(document.getElementById('pagoTransferenciaInput')?.value || 0);
+    if (!pedidoCobroActual) {
+        posAlert('Selecciona una comanda para cobrar');
+        return;
+    }
 
-    let metodo = 'efectivo';
-    if (tar > 0 && ef === 0 && trf === 0) metodo = 'tarjeta';
-    else if (trf > 0 && ef === 0 && tar === 0) metodo = 'transferencia';
-    else if ((ef > 0 ? 1 : 0) + (tar > 0 ? 1 : 0) + (trf > 0 ? 1 : 0) > 1) metodo = 'mixto';
+    const cobroId = pedidoCobroActual.id;
+    const cobroTotal = parseFloat(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || pedidoCobroActual.total || 0);
+
+    let ef = 0;
+    let tar = 0;
+    let trf = 0;
+    let metodo = metodoCobroActivo;
+
+    if (metodoCobroActivo === 'efectivo') {
+        ef = cobroTotal;
+    } else if (metodoCobroActivo === 'tarjeta') {
+        tar = cobroTotal;
+    } else if (metodoCobroActivo === 'transferencia') {
+        trf = cobroTotal;
+    } else {
+        // Mixto / Multipago
+        ef = parseFloat(document.getElementById('pagoEfectivoInput')?.value || 0);
+        tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
+        trf = parseFloat(document.getElementById('pagoTransferenciaInput')?.value || 0);
+
+        if (tar > 0 && ef === 0 && trf === 0) metodo = 'tarjeta';
+        else if (trf > 0 && ef === 0 && tar === 0) metodo = 'transferencia';
+        else if (ef > 0 && tar === 0 && trf === 0) metodo = 'efectivo';
+        else metodo = 'mixto';
+    }
 
     const payload = {
         metodo_pago: metodo,
@@ -552,13 +541,11 @@ async function procesarPagoPedido() {
         pago_transferencia: trf
     };
 
-    const res = await DB.registrarPagoPedido(pedidoCobroActual.id, payload);
+    const res = await DB.registrarPagoPedido(cobroId, payload);
     if (res.success) {
-        bootstrap.Modal.getInstance(document.getElementById('modalCobrarPedido'))?.hide();
-
         // Guardar datos en sessionStorage para impresión térmica instantánea (0ms)
         const reciboData = {
-            id: pedidoCobroActual.id,
+            id: cobroId,
             tipo_pedido: pedidoCobroActual.tipo_pedido,
             mesa_numero: pedidoCobroActual.mesa_numero || pedidoCobroActual.mesas?.numero || null,
             cliente_nombre: pedidoCobroActual.cliente_nombre,
@@ -566,8 +553,8 @@ async function procesarPagoPedido() {
             direccion_entrega: pedidoCobroActual.direccion_entrega,
             atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Cajero',
             fecha_hora: new Date().toISOString(),
-            total: pedidoCobroActual.total,
-            subtotal: pedidoCobroActual.subtotal || pedidoCobroActual.total,
+            total: cobroTotal,
+            subtotal: pedidoCobroActual.subtotal || cobroTotal,
             metodo_pago: metodo,
             pago_efectivo: ef,
             pago_tarjeta: tar,
@@ -583,14 +570,16 @@ async function procesarPagoPedido() {
         };
 
         try {
-            sessionStorage.setItem('recibo_pago_' + pedidoCobroActual.id, JSON.stringify(reciboData));
+            sessionStorage.setItem('recibo_pago_' + cobroId, JSON.stringify(reciboData));
         } catch (e) {
             console.warn('[Recibo] Error guardando en sessionStorage:', e);
         }
 
+        limpiarPanelCobro();
+
         Swal.fire({
             title: '¡Cobro Exitoso!',
-            html: `Pedido #${pedidoCobroActual.id} saldado exitosamente.<br><b>Total Cobrado: ${MONEDA} ${numberFormat(pedidoCobroActual.total)}</b>`,
+            html: `Pedido #${cobroId} saldado exitosamente.<br><b>Total Cobrado: ${MONEDA} ${numberFormat(cobroTotal)}</b>`,
             icon: 'success',
             showCancelButton: true,
             confirmButtonColor: '#10b981',
@@ -599,7 +588,7 @@ async function procesarPagoPedido() {
             cancelButtonText: 'Cerrar'
         }).then(r => {
             if (r.isConfirmed) {
-                window.open(`recibo.html?id=${pedidoCobroActual.id}&auto=true`, `recibo_${pedidoCobroActual.id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+                window.open(`recibo.html?id=${cobroId}&auto=true`, `recibo_${cobroId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
             }
         });
 
@@ -611,7 +600,7 @@ async function procesarPagoPedido() {
 }
 
 // -----------------------------------------------------------------
-// 5. MODALES APERTURA, CIERRE Y GASTOS
+// 6. MODALES APERTURA, CIERRE Y GASTOS
 // -----------------------------------------------------------------
 function abrirModalApertura() {
     document.getElementById('montoInicialInput').value = '50000';

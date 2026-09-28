@@ -417,16 +417,28 @@
             // Datos adicionales de cliente
             const extraDiv = document.getElementById('metaClienteExtra');
             let extraHtml = '';
-            if (data.cliente_nombre && data.cliente_nombre.toLowerCase() !== 'general' && data.cliente_nombre.toLowerCase() !== 'cliente general') {
-                extraHtml += `<div class="meta-row"><strong>Cliente:</strong> ${escapeHtml(data.cliente_nombre)}</div>`;
+            const cliNom = (data.cliente_nombre || '').trim();
+            const esMesaOGenerico = !cliNom || 
+                                    /^mesa\s*\d+/i.test(cliNom) || 
+                                    cliNom.toLowerCase() === 'general' || 
+                                    cliNom.toLowerCase() === 'cliente general' ||
+                                    cliNom.toLowerCase() === 'cliente para llevar' ||
+                                    cliNom.toLowerCase() === 'cliente domicilio';
+
+            if (!esMesaOGenerico && cliNom) {
+                extraHtml += `<div class="meta-row"><strong>Cliente:</strong> ${escapeHtml(cliNom)}</div>`;
             }
             if (data.telefono_cliente) {
                 extraHtml += `<div class="meta-row"><strong>Teléfono:</strong> ${escapeHtml(data.telefono_cliente)}</div>`;
+            }
+            if (data.direccion_entrega) {
+                extraHtml += `<div class="meta-row"><strong>Dirección:</strong> ${escapeHtml(data.direccion_entrega)}</div>`;
             }
             if (extraHtml) {
                 extraDiv.innerHTML = extraHtml;
                 extraDiv.style.display = 'block';
             } else {
+                extraDiv.innerHTML = '';
                 extraDiv.style.display = 'none';
             }
 

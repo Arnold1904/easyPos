@@ -8,10 +8,14 @@ let categoriasData = [];
 let mesasDisponibles = [];
 let categoriaActivaId = 0; // 0 = Todos
 let busquedaTexto = '';
+let pedidosActivosTotales = [];
+let filtroPedidosActivosModal = 'todos';
+let busquedaPedidosActivosModal = '';
 
 let comanda = {
     tipoPedido: 'mesa',
     mesaId: null,
+    pedidoIdAnexo: null, // ID del pedido al que se anexarán los ítems
     clienteNombre: '',
     telefonoCliente: '',
     direccionEntrega: '',
@@ -77,6 +81,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     await cargarDatosIniciales();
     cambiarTipoPedido(comanda.tipoPedido);
     initImageDropzone();
+
+    // Sincronización en tiempo real de pedidos activos
+    subscribeRealtime('pedidos_view_sync', 'pedidos', () => {
+        actualizarPedidosActivos();
+    });
 });
 
 // -----------------------------------------------------------------
@@ -96,6 +105,7 @@ async function cargarDatosIniciales(nuevaCategoriaId = null) {
         renderCategorias(categoriasData);
         aplicarFiltrosYRenderizar();
         poblarSelectMesas();
+        await actualizarPedidosActivos();
         renderComanda();
 
         // Si el formulario de producto está en pantalla, actualizar el select de categorías
@@ -177,7 +187,383 @@ function cambiarTipoPedido(tipo) {
     if (secLlevar) secLlevar.style.display = (tipo === 'llevar') ? 'block' : 'none';
     if (secDom) secDom.style.display = (tipo === 'domicilio') ? 'block' : 'none';
 
+    // Si había un pedido anexo seleccionado de otro tipo, desvincularlo
+    if (comanda.pedidoIdAnexo) {
+        const pedAct = pedidosActivosTotales.find(p => p.id === comanda.pedidoIdAnexo);
+        if (pedAct && pedAct.tipo_pedido !== tipo) {
+            desvincularAnexoPedido();
+        }
+    }
+
     actualizarAlertaMesaOcupada();
+}
+
+// -----------------------------------------------------------------
+// GESTIÓN DE PEDIDOS ACTIVOS Y ANEXIÓN (MESAS, LLEVAR, DOMICILIOS)
+// -----------------------------------------------------------------
+async function actualizarPedidosActivos() {
+    try {
+        pedidosActivosTotales = await DB.obtenerPedidosActivos();
+
+        // Actualizar badges en topbar y modal
+        const badgeTop = document.getElementById('badgeTotalPedidosActivosTop');
+        if (badgeTop) badgeTop.textContent = pedidosActivosTotales.length;
+
+        const bTodos = document.getElementById('badgeFiltroPedTodos');
+        const bDom = document.getElementById('badgeFiltroPedDom');
+        const bLlevar = document.getElementById('badgeFiltroPedLlevar');
+        const bMesas = document.getElementById('badgeFiltroPedMesas');
+        const cantModal = document.getElementById('lblCantModalPedidosActivos');
+
+        const cantDom = pedidosActivosTotales.filter(p => p.tipo_pedido === 'domicilio').length;
+        const cantLlevar = pedidosActivosTotales.filter(p => p.tipo_pedido === 'llevar').length;
+        const cantMesas = pedidosActivosTotales.filter(p => p.tipo_pedido === 'mesa').length;
+
+        if (bTodos) bTodos.textContent = pedidosActivosTotales.length;
+        if (bDom) bDom.textContent = cantDom;
+        if (bLlevar) bLlevar.textContent = cantLlevar;
+        if (bMesas) bMesas.textContent = cantMesas;
+        if (cantModal) cantModal.textContent = `${pedidosActivosTotales.length} pedidos en curso`;
+
+        poblarSelectsPedidosActivos();
+
+        // Si el modal está visible, re-renderizar su contenido
+        const modalEl = document.getElementById('modalPedidosActivos');
+        if (modalEl && modalEl.classList.contains('show')) {
+            renderModalPedidosActivos();
+        }
+
+        // Si tenemos un anexo seleccionado, refrescar su banner
+        if (comanda.pedidoIdAnexo) {
+            const pedAct = pedidosActivosTotales.find(p => p.id === comanda.pedidoIdAnexo);
+            if (pedAct) {
+                actualizarBannerAnexo(pedAct);
+            } else {
+                desvincularAnexoPedido();
+            }
+        }
+    } catch (e) {
+        console.warn('Error al actualizar pedidos activos:', e);
+    }
+}
+
+function poblarSelectsPedidosActivos() {
+    // 1. Selector de Domicilios Activos
+    const selDom = document.getElementById('selectDomActivo');
+    const wrapDom = document.getElementById('secSelectDomActivoWrapper');
+    if (selDom && wrapDom) {
+        const doms = pedidosActivosTotales.filter(p => p.tipo_pedido === 'domicilio');
+        if (doms.length > 0) {
+            wrapDom.style.display = 'block';
+            let html = '<option value="">-- (+ Crear Nuevo Domicilio) --</option>';
+            doms.forEach(p => {
+                const isSel = (comanda.pedidoIdAnexo === p.id) ? 'selected' : '';
+                const cli = p.cliente_nombre ? `${p.cliente_nombre}` : 'Sin nombre';
+                const dir = p.direccion_entrega ? ` (${p.direccion_entrega})` : '';
+                html += `<option value="${p.id}" ${isSel}>#${p.id} - ${escapeHtml(cli)}${escapeHtml(dir)} • ${MONEDA} ${numberFormat(p.total)}</option>`;
+            });
+            selDom.innerHTML = html;
+        } else {
+            wrapDom.style.display = 'none';
+            selDom.innerHTML = '<option value="">-- (+ Crear Nuevo Domicilio) --</option>';
+        }
+    }
+
+    // 2. Selector de Para Llevar Activos
+    const selLlevar = document.getElementById('selectLlevarActivo');
+    const wrapLlevar = document.getElementById('secSelectLlevarActivoWrapper');
+    if (selLlevar && wrapLlevar) {
+        const llevs = pedidosActivosTotales.filter(p => p.tipo_pedido === 'llevar');
+        if (llevs.length > 0) {
+            wrapLlevar.style.display = 'block';
+            let html = '<option value="">-- (+ Crear Nuevo Para Llevar) --</option>';
+            llevs.forEach(p => {
+                const isSel = (comanda.pedidoIdAnexo === p.id) ? 'selected' : '';
+                const cli = p.cliente_nombre ? `${p.cliente_nombre}` : 'Sin nombre';
+                html += `<option value="${p.id}" ${isSel}>#${p.id} - ${escapeHtml(cli)} • ${MONEDA} ${numberFormat(p.total)}</option>`;
+            });
+            selLlevar.innerHTML = html;
+        } else {
+            wrapLlevar.style.display = 'none';
+            selLlevar.innerHTML = '<option value="">-- (+ Crear Nuevo Para Llevar) --</option>';
+        }
+    }
+}
+
+function manejarCambioDomActivo(val) {
+    if (val) {
+        seleccionarPedidoParaAnexar(parseInt(val));
+    } else {
+        desvincularAnexoPedido();
+    }
+}
+
+function manejarCambioLlevarActivo(val) {
+    if (val) {
+        seleccionarPedidoParaAnexar(parseInt(val));
+    } else {
+        desvincularAnexoPedido();
+    }
+}
+
+function abrirModalPedidosActivos() {
+    actualizarPedidosActivos();
+    renderModalPedidosActivos();
+    const modalEl = document.getElementById('modalPedidosActivos');
+    if (modalEl) {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+    }
+}
+
+function filtrarModalPedidosActivos(tipo, btnEl) {
+    filtroPedidosActivosModal = tipo;
+    document.querySelectorAll('.filtro-ped-activo').forEach(b => {
+        b.classList.remove('btn-dark', 'active');
+        b.classList.add('btn-outline-secondary');
+    });
+    if (btnEl) {
+        btnEl.classList.remove('btn-outline-secondary');
+        btnEl.classList.add('btn-dark', 'active');
+    }
+    renderModalPedidosActivos();
+}
+
+function buscarModalPedidosActivos() {
+    const input = document.getElementById('inputBuscarPedActivo');
+    busquedaPedidosActivosModal = (input?.value || '').toLowerCase().trim();
+    renderModalPedidosActivos();
+}
+
+function renderModalPedidosActivos() {
+    const container = document.getElementById('listaPedidosActivosContainer');
+    if (!container) return;
+
+    let lista = pedidosActivosTotales.filter(p => {
+        if (filtroPedidosActivosModal !== 'todos' && p.tipo_pedido !== filtroPedidosActivosModal) return false;
+        if (busquedaPedidosActivosModal) {
+            const numMesa = (p.mesas?.numero || p.mesa_numero || '').toString().toLowerCase();
+            const cli = (p.cliente_nombre || '').toLowerCase();
+            const tel = (p.telefono_cliente || '').toLowerCase();
+            const dir = (p.direccion_entrega || '').toLowerCase();
+            const id = (p.id || '').toString();
+            return numMesa.includes(busquedaPedidosActivosModal) ||
+                   cli.includes(busquedaPedidosActivosModal) ||
+                   tel.includes(busquedaPedidosActivosModal) ||
+                   dir.includes(busquedaPedidosActivosModal) ||
+                   id.includes(busquedaPedidosActivosModal);
+        }
+        return true;
+    });
+
+    if (lista.length === 0) {
+        container.innerHTML = `
+            <div class="col-12 text-center py-5">
+                <i class="fa-solid fa-clipboard-check fs-1 text-muted opacity-50 mb-2 d-block"></i>
+                <h6 class="text-secondary fw-semibold">No se encontraron pedidos activos</h6>
+                <small class="text-muted">No hay órdenes en curso para el filtro seleccionado.</small>
+            </div>
+        `;
+        return;
+    }
+
+    let html = '';
+    lista.forEach(p => {
+        let badgeDestino = '';
+        if (p.tipo_pedido === 'mesa') {
+            const num = p.mesas?.numero || p.mesa_numero || '--';
+            badgeDestino = `<span class="badge bg-primary px-2.5 py-1">MESA ${escapeHtml(num)}</span>`;
+        } else if (p.tipo_pedido === 'llevar') {
+            badgeDestino = `<span class="badge bg-warning text-dark px-2.5 py-1">PARA LLEVAR</span>`;
+        } else {
+            badgeDestino = `<span class="badge bg-info text-white px-2.5 py-1">DOMICILIO</span>`;
+        }
+
+        // Calcular minutos transcurridos
+        let tiempoStr = '';
+        if (p.creado_en) {
+            const mins = Math.max(0, Math.floor((new Date() - new Date(p.creado_en)) / 60000));
+            tiempoStr = `⏱️ Hace ${mins} min`;
+        }
+
+        const mesero = p.usuarios?.nombre || p.atendido_por || 'Mesero';
+        const cliente = p.cliente_nombre ? `<b>Cliente:</b> ${escapeHtml(p.cliente_nombre)}` : '';
+        const tel = p.telefono_cliente ? ` | <b>Tel:</b> ${escapeHtml(p.telefono_cliente)}` : '';
+        const dir = p.direccion_entrega ? `<div class="small text-secondary mt-0.5"><i class="fa-solid fa-location-dot me-1 text-danger"></i>${escapeHtml(p.direccion_entrega)}</div>` : '';
+
+        // Detalles de platos
+        const detalles = p.pedido_detalles || [];
+        let itemsHtml = '';
+        detalles.forEach(d => {
+            const prodNom = d.productos?.nombre || d.nombre || 'Producto';
+            const sub = d.subtotal || (d.cantidad * (d.precio_unitario || d.productos?.precio || 0));
+            let extras = '';
+            if (d.sabores) extras += ` <small class="text-muted">(${escapeHtml(Array.isArray(d.sabores) ? d.sabores.join(', ') : d.sabores)})</small>`;
+            itemsHtml += `
+                <div class="d-flex justify-content-between align-items-center py-1 border-bottom" style="font-size: 0.8rem;">
+                    <span><b>[${d.cantidad}]</b> ${escapeHtml(prodNom)}${extras}</span>
+                    <span class="fw-semibold text-dark">$ ${numberFormat(sub)}</span>
+                </div>
+            `;
+        });
+
+        html += `
+            <div class="col-12 col-md-6">
+                <div class="card h-100 border rounded-4 shadow-sm p-3 bg-white">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            ${badgeDestino}
+                            <span class="fw-bold text-dark">#${p.id}</span>
+                        </div>
+                        <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.72rem;">${tiempoStr}</span>
+                    </div>
+
+                    <div class="small mb-2 text-dark">
+                        ${cliente ? `<div>${cliente}${tel}</div>` : ''}
+                        ${dir}
+                        <div class="text-secondary" style="font-size: 0.75rem;">Atendido por: ${escapeHtml(mesero)}</div>
+                    </div>
+
+                    <!-- Acordeón de ítems -->
+                    <div class="mb-2.5">
+                        <button class="btn btn-sm btn-light w-100 text-start py-1 px-2 border rounded-2 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePedModal_${p.id}" style="font-size: 0.75rem;">
+                            <span class="text-secondary fw-semibold"><i class="fa-solid fa-utensils me-1"></i>Ver platos consumidos (${detalles.length})</span>
+                            <i class="fa-solid fa-chevron-down text-secondary"></i>
+                        </button>
+                        <div class="collapse mt-1.5" id="collapsePedModal_${p.id}">
+                            <div class="border rounded-2 p-2 bg-light bg-opacity-50 overflow-auto" style="max-height: 120px;">
+                                ${itemsHtml || '<div class="text-muted small">Sin platos registrados</div>'}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Total y Botones de Acción -->
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-auto">
+                        <div>
+                            <span class="text-secondary small d-block" style="font-size: 0.7rem;">Total acumulado:</span>
+                            <strong class="fs-6 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</strong>
+                        </div>
+                        <div class="d-flex gap-1.5">
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-1.5 px-2.5 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="imprimirPrecuentaModal(${p.id})" title="Imprimir Precuenta">
+                                <i class="fa-solid fa-print text-primary"></i>
+                                <span>Precuenta</span>
+                            </button>
+                            <button type="button" class="btn btn-sm text-white py-1.5 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #0284c7; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})">
+                                <i class="fa-solid fa-plus-circle"></i>
+                                <span>Anexar Platos</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html;
+}
+
+function imprimirPrecuentaModal(pedidoId) {
+    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+}
+
+function seleccionarPedidoParaAnexar(pedidoId) {
+    const p = pedidosActivosTotales.find(x => x.id === pedidoId);
+    if (!p) return;
+
+    // Cerrar modal si estaba abierto
+    const modalEl = document.getElementById('modalPedidosActivos');
+    if (modalEl) {
+        const inst = bootstrap.Modal.getInstance(modalEl);
+        if (inst) inst.hide();
+    }
+
+    comanda.pedidoIdAnexo = p.id;
+    comanda.tipoPedido = p.tipo_pedido;
+
+    cambiarTipoPedido(p.tipo_pedido);
+
+    // Llenar campos según tipo
+    const inputRef = document.getElementById('inputClienteRef');
+    if (inputRef) inputRef.value = p.cliente_nombre || '';
+
+    if (p.tipo_pedido === 'mesa') {
+        const selMesa = document.getElementById('comandaMesaSelect');
+        if (selMesa && p.mesa_id) {
+            selMesa.value = p.mesa_id;
+            comanda.mesaId = p.mesa_id;
+        }
+    } else if (p.tipo_pedido === 'llevar') {
+        const selLlev = document.getElementById('selectLlevarActivo');
+        if (selLlev) selLlev.value = p.id;
+        const inputTel = document.getElementById('inputTelLlevar');
+        if (inputTel) inputTel.value = p.telefono_cliente || '';
+    } else if (p.tipo_pedido === 'domicilio') {
+        const selDom = document.getElementById('selectDomActivo');
+        if (selDom) selDom.value = p.id;
+        const inputTel = document.getElementById('inputTelDom');
+        const inputDir = document.getElementById('inputDirDomicilio');
+        if (inputTel) inputTel.value = p.telefono_cliente || '';
+        if (inputDir) inputDir.value = p.direccion_entrega || '';
+    }
+
+    actualizarBannerAnexo(p);
+
+    // Ajustar botón de comanda
+    const btnConfirm = document.getElementById('btnEnviarComanda');
+    if (btnConfirm) {
+        btnConfirm.innerHTML = `<i class="fa-solid fa-plus-circle me-1"></i> Anexar Platos a Pedido #${p.id}`;
+    }
+
+    posToast(`Anexando platos al Pedido #${p.id}`, 'info');
+
+    // Desplazar a la comanda
+    const cardComanda = document.getElementById('cardComanda');
+    if (cardComanda && window.innerWidth < 992) {
+        cardComanda.scrollIntoView({ behavior: 'smooth' });
+    }
+}
+
+function actualizarBannerAnexo(p) {
+    const banner = document.getElementById('bannerPedidoAnexo');
+    const titulo = document.getElementById('txtBannerAnexoTitulo');
+    const detalle = document.getElementById('txtBannerAnexoDetalle');
+    if (!banner || !titulo || !detalle) return;
+
+    let dest = 'Mesa ' + (p.mesas?.numero || p.mesa_numero || '');
+    if (p.tipo_pedido === 'llevar') dest = 'Para Llevar';
+    if (p.tipo_pedido === 'domicilio') dest = 'Domicilio';
+
+    titulo.textContent = `Anexando a ${dest} #${p.id}`;
+    const cliStr = p.cliente_nombre ? `Cliente: ${p.cliente_nombre} | ` : '';
+    detalle.innerHTML = `${cliStr}Total actual en cuenta: <b>${MONEDA} ${numberFormat(p.total)}</b>`;
+    banner.classList.remove('d-none');
+}
+
+function desvincularAnexoPedido() {
+    comanda.pedidoIdAnexo = null;
+    const banner = document.getElementById('bannerPedidoAnexo');
+    if (banner) banner.classList.add('d-none');
+
+    const selDom = document.getElementById('selectDomActivo');
+    if (selDom) selDom.value = '';
+    const selLlev = document.getElementById('selectLlevarActivo');
+    if (selLlev) selLlev.value = '';
+
+    const btnConfirm = document.getElementById('btnEnviarComanda');
+    if (btnConfirm) {
+        btnConfirm.innerHTML = '<i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina';
+    }
+}
+
+function imprimirPrecuentaDeAnexoActual() {
+    if (comanda.pedidoIdAnexo) {
+        window.open(`imprimir_precuenta.html?id=${comanda.pedidoIdAnexo}&auto=true`, `precuenta_${comanda.pedidoIdAnexo}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    } else if (comanda.tipoPedido === 'mesa' && comanda.mesaId) {
+        const mesa = mesasDisponibles.find(m => m.id === comanda.mesaId);
+        if (mesa && mesa.pedido_activo_id) {
+            window.open(`imprimir_precuenta.html?id=${mesa.pedido_activo_id}&auto=true`, `precuenta_${mesa.pedido_activo_id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+        }
+    }
 }
 
 // -----------------------------------------------------------------
@@ -258,6 +644,21 @@ function aplicarFiltrosYRenderizar() {
 // -----------------------------------------------------------------
 // RENDERIZADO DEL CATÁLOGO DE PRODUCTOS (GRILLA 4 COLUMNAS)
 // -----------------------------------------------------------------
+function manejarErrorImagenProducto(img) {
+    if (!img) return;
+    img.style.display = 'none';
+    const parent = img.parentElement;
+    if (parent) {
+        const fbIcon = parent.querySelector('.img-fallback-icon');
+        if (fbIcon) fbIcon.classList.remove('d-none');
+        const fbTable = parent.querySelector('.table-img-fallback');
+        if (fbTable) {
+            fbTable.classList.remove('d-none');
+            fbTable.classList.add('d-flex');
+        }
+    }
+}
+
 function renderProductos(productos) {
     const grid = document.getElementById('gridProductos');
     const badgeDisp = document.getElementById('badgeTotalDisponibles');
@@ -311,7 +712,7 @@ function renderProductos(productos) {
             <div class="col-12 col-sm-6 col-md-4 col-xl-3">
                 <div class="prod-catalog-card ${isAgotado ? 'agotado' : ''}" onclick="${clickAction}">
                     <div class="prod-img-box-modern">
-                        ${p.imagen ? `<img src="${escapeHtml(p.imagen)}" alt="${escapeHtml(p.nombre)}" loading="lazy" onerror="this.style.display='none'; const fb = this.parentElement.querySelector('.img-fallback-icon'); if (fb) fb.classList.remove('d-none');"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50 d-none img-fallback-icon"></i>` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
+                        ${p.imagen ? `<img src="${escapeHtml(p.imagen)}" alt="${escapeHtml(p.nombre)}" loading="lazy" onerror="manejarErrorImagenProducto(this)"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50 d-none img-fallback-icon"></i>` : `<i class="fa-solid ${p.categoria_icono || 'fa-utensils'} fs-1 text-secondary opacity-50"></i>`}
                         <span class="position-absolute top-0 end-0 m-2 ${isAgotado ? 'badge-prod-agotado' : 'badge-prod-disp'} shadow-sm">
                             ${isAgotado ? 'Agotado' : 'Disponible'}
                         </span>
@@ -518,6 +919,7 @@ function limpiarComanda() {
             comanda.items = [];
             const inputNotas = document.getElementById('inputNotasGenerales');
             if (inputNotas) inputNotas.value = '';
+            desvincularAnexoPedido();
             renderComanda();
             posToast('Comanda limpiada');
         }
@@ -628,18 +1030,18 @@ async function enviarComandaACocina() {
             return;
         }
         comanda.mesaId = parseInt(mesaSelect.value);
-        comanda.clienteNombre = refVal || `Mesa ${comanda.mesaId}`;
+        comanda.clienteNombre = refVal; // En blanco si no se ingresó
     } else if (comanda.tipoPedido === 'llevar') {
-        comanda.clienteNombre = refVal || 'Cliente Para Llevar';
+        comanda.clienteNombre = refVal; // En blanco si no se ingresó
         comanda.telefonoCliente = document.getElementById('inputTelLlevar')?.value.trim() || '';
     } else if (comanda.tipoPedido === 'domicilio') {
         const dir = document.getElementById('inputDirDomicilio')?.value.trim();
         const tel = document.getElementById('inputTelDom')?.value.trim();
-        if (!dir) {
+        if (!dir && !comanda.pedidoIdAnexo) {
             posAlert('La dirección de entrega es obligatoria para domicilios');
             return;
         }
-        comanda.clienteNombre = refVal || 'Cliente Domicilio';
+        comanda.clienteNombre = refVal; // En blanco si no se ingresó
         comanda.telefonoCliente = tel || '';
         comanda.direccionEntrega = dir;
     }
@@ -652,10 +1054,11 @@ async function enviarComandaACocina() {
     const payload = {
         tipo_pedido: comanda.tipoPedido,
         mesa_id: comanda.mesaId,
+        pedido_id_anexo: comanda.pedidoIdAnexo || null,
         usuario_id: Auth.obtenerUsuarioActual()?.id || 1,
-        cliente_nombre: comanda.clienteNombre,
-        telefono_cliente: comanda.telefonoCliente,
-        direccion_entrega: comanda.direccionEntrega,
+        cliente_nombre: comanda.clienteNombre || null,
+        telefono_cliente: comanda.telefonoCliente || null,
+        direccion_entrega: comanda.direccionEntrega || null,
         total: total,
         notas: comanda.notas,
         items: comanda.items.map(i => ({
@@ -681,6 +1084,11 @@ async function enviarComandaACocina() {
 
         // Preparar y cachear datos en sessionStorage para impresión instantánea (0ms de latencia)
         const mesaNum = mesasDisponibles.find(m => m.id === comanda.mesaId)?.numero || null;
+        let destinoStr = 'la orden';
+        if (comanda.tipoPedido === 'mesa') destinoStr = mesaNum ? 'Mesa ' + mesaNum : 'la mesa';
+        else if (comanda.tipoPedido === 'llevar') destinoStr = 'Para Llevar';
+        else if (comanda.tipoPedido === 'domicilio') destinoStr = 'Domicilio';
+
         const printData = {
             id: pedidoId,
             es_anexo: esAnexo,
@@ -715,26 +1123,26 @@ async function enviarComandaACocina() {
         Swal.fire({
             title: esAnexo ? '¡Platos Anexados con Éxito!' : '¡Comanda Enviada a Cocina!',
             html: `
-                <p class="mb-2">La comanda para cocina de la <b>${mesaNum ? 'Mesa ' + escapeHtml(mesaNum) : 'orden'}</b> (#${pedidoId}) fue enviada a imprimir.</p>
+                <p class="mb-2">La comanda para cocina de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) fue enviada a imprimir.</p>
                 <div class="p-2 bg-light rounded text-start small border mb-2">
                     <div><b>Total de este envío:</b> ${MONEDA} ${numberFormat(total)}</div>
-                    ${esAnexo ? `<div class="text-primary fw-bold mt-1"><b>Total acumulado de la mesa:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>` : ''}
+                    ${esAnexo ? `<div class="text-primary fw-bold mt-1"><b>Total acumulado de la orden:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>` : ''}
                 </div>
             `,
             icon: 'success',
             showDenyButton: true,
             showCancelButton: true,
             confirmButtonColor: '#10b981',
-            denyButtonColor: '#f59e0b',
+            denyButtonColor: '#0284c7',
             cancelButtonColor: '#6366f1',
-            confirmButtonText: '<i class="fa-solid fa-chair me-1"></i> Ir a Mesas',
-            denyButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Precuenta',
+            confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Precuenta Actualizada',
+            denyButtonText: '<i class="fa-solid fa-list-check me-1"></i> Ver Pedidos Activos',
             cancelButtonText: '<i class="fa-solid fa-rotate me-1"></i> Re-imprimir Cocina'
         }).then(r => {
             if (r.isConfirmed) {
-                window.location.href = 'mesas.html';
-            } else if (r.isDenied) {
                 window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+            } else if (r.isDenied) {
+                abrirModalPedidosActivos();
             } else if (r.dismiss === Swal.DismissReason.cancel) {
                 abrirVentanaImpresionComanda(pedidoId, esAnexo);
             }
@@ -745,12 +1153,14 @@ async function enviarComandaACocina() {
         if (refInput) refInput.value = '';
         const inputNotas = document.getElementById('inputNotasGenerales');
         if (inputNotas) inputNotas.value = '';
+        desvincularAnexoPedido();
         renderComanda();
 
-        // Refrescar inventario y mesas en pantalla
+        // Refrescar inventario, mesas y pedidos activos en pantalla
         catalogoProductos = await DB.obtenerProductos();
         mesasDisponibles = await DB.obtenerMesasConPedidosActivos();
         poblarSelectMesas();
+        await actualizarPedidosActivos();
         aplicarFiltrosYRenderizar();
     } else {
         posAlert(res.error || 'Error al enviar la comanda');
@@ -1249,7 +1659,7 @@ function renderTablaGestion(productos) {
         }
 
         const fotoHtml = p.imagen 
-            ? `<img src="${escapeHtml(p.imagen)}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;" onerror="this.style.display='none'; const fb = this.parentElement.querySelector('.table-img-fallback'); if (fb) fb.classList.replace('d-none', 'd-flex');"><div class="table-img-fallback rounded-3 bg-light d-none align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`
+            ? `<img src="${escapeHtml(p.imagen)}" alt="" class="rounded-3" style="width: 40px; height: 40px; object-fit: cover;" onerror="manejarErrorImagenProducto(this)"><div class="table-img-fallback rounded-3 bg-light d-none align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`
             : `<div class="rounded-3 bg-light d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;"><i class="fa-solid ${p.categoria_icono || 'fa-utensils'} text-secondary"></i></div>`;
 
         html += `

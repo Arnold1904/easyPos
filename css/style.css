@@ -1553,6 +1553,55 @@ body {
 }
 
 /* ==========================================================================
+   PANEL DE COBRO LATERAL FIJO / ESTÁTICO (RIGHT CHECKOUT PANEL)
+   ========================================================================== */
+.cobro-sticky-panel {
+    transition: all 0.2s ease;
+}
+
+@media (min-width: 992px) {
+    .cobro-sticky-panel {
+        position: sticky !important;
+        top: 80px !important;
+        height: calc(100vh - 100px) !important;
+        max-height: calc(100vh - 100px) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
+}
+
+@media (min-width: 992px) and (max-height: 820px) {
+    .cobro-sticky-panel {
+        top: 75px !important;
+        height: calc(100vh - 85px) !important;
+        max-height: calc(100vh - 85px) !important;
+    }
+}
+
+.cobro-card-item {
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 2.5px solid transparent !important;
+}
+
+.cobro-card-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+}
+
+.cobro-card-item.selected {
+    border-color: #10b981 !important;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22), 0 6px 20px rgba(0, 0, 0, 0.08) !important;
+    background-color: #f0fdf4 !important;
+}
+
+[data-bs-theme="dark"] .cobro-card-item.selected {
+    border-color: #10b981 !important;
+    background-color: rgba(6, 78, 59, 0.3) !important;
+}
+
+/* ==========================================================================
    ESTILOS DE IMPRESIÓN TÉRMICA (80mm / 58mm)
    ========================================================================== */
 @media print {
@@ -1570,4 +1619,87 @@ body {
         margin: 0 auto !important;
         padding: 5px !important;
     }
+}
+
+/* ==========================================================================
+   REPORTE DE VENTAS Y PRODUCTOS MÁS VENDIDOS
+   ========================================================================== */
+.card-kpi-green {
+    background-color: #10b981 !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+.card-kpi-green .text-kpi-sub {
+    color: rgba(255, 255, 255, 0.9) !important;
+}
+
+.badge-ticket {
+    background-color: #64748b !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.85rem;
+}
+
+.badge-medal-1 {
+    background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+    color: #ffffff !important;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.35);
+}
+
+.badge-medal-2 {
+    background: linear-gradient(135deg, #94a3b8, #64748b) !important;
+    color: #ffffff !important;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(100, 116, 139, 0.35);
+}
+
+.badge-medal-3 {
+    background: linear-gradient(135deg, #b45309, #78350f) !important;
+    color: #ffffff !important;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(180, 83, 9, 0.35);
+}
+
+.badge-medal-other {
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    font-weight: 700;
+}
+
+[data-bs-theme="dark"] .badge-medal-other {
+    background-color: #334155;
+    color: #e2e8f0;
+    border-color: #475569;
+}
+
+.pagination-custom .page-link {
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    margin: 0 2px;
+}
+
+.pagination-custom .page-item.active .page-link {
+    background-color: #10b981;
+    border-color: #10b981;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .pagination-custom .page-link {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .pagination-custom .page-item.active .page-link {
+    background-color: #10b981;
+    border-color: #10b981;
+    color: #ffffff;
 }

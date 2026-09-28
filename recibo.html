@@ -443,8 +443,14 @@
             // Metadatos
             document.getElementById('rcbPedidoId').textContent = '#' + (p.id || '--');
             document.getElementById('rcbFechaHora').innerHTML = formatearFechaHora(p.fecha_hora || p.creado_en);
-            document.getElementById('rcbAtendidoPor').textContent = p.atendido_por || p.usuarios?.nombre || 'Administrador General';
-            document.getElementById('rcbCliente').textContent = p.cliente_nombre || 'Cliente General';
+            const cliNom = (p.cliente_nombre || '').trim();
+            const esMesaOGenerico = !cliNom || 
+                                    /^mesa\s*\d+/i.test(cliNom) || 
+                                    cliNom.toLowerCase() === 'general' || 
+                                    cliNom.toLowerCase() === 'cliente general' ||
+                                    cliNom.toLowerCase() === 'cliente para llevar' ||
+                                    cliNom.toLowerCase() === 'cliente domicilio';
+            document.getElementById('rcbCliente').textContent = esMesaOGenerico ? '' : cliNom;
 
             // Extra cliente
             const extraDiv = document.getElementById('rcbClienteExtra');
