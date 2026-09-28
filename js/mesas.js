@@ -385,12 +385,12 @@ function abrirModalMesa(m) {
         txtComandar.textContent = 'Abrir / Tomar Comanda';
     }
 
-    // 2. Botón Cobrar en Caja (Solo para Admin y Cajero cuando la mesa está ocupada)
+    // 2. Botón Cobrar en Caja (Para Admin, Cajero y Mesero cuando la mesa está ocupada)
     const btnCobrar = document.getElementById('btnModalCobrar');
-    if (m.estado === 'ocupada' && (esAdmin || esCajero)) {
+    if (m.estado === 'ocupada' && (esAdmin || esCajero || esMesero)) {
         btnCobrar.classList.remove('d-none');
         btnCobrar.classList.add('d-flex');
-        btnCobrar.href = `caja.html?mesa_id=${m.id}`;
+        btnCobrar.href = `caja.html?mesa_id=${m.id}${m.pedido_activo_id ? '&pedido_id=' + m.pedido_activo_id : ''}`;
     } else {
         btnCobrar.classList.add('d-none');
         btnCobrar.classList.remove('d-flex');

@@ -8,9 +8,9 @@
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', Courier, monospace; }
         body { background: #f1f5f9; padding: 20px; display: flex; justify-content: center; }
         .ticket {
-            width: 80mm;
+            width: 74mm;
             background: #ffffff;
-            padding: 12px;
+            padding: 10px 14px 10px 10px;
             font-size: 12px;
             color: #000000;
             box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
@@ -21,9 +21,10 @@
         .border-top { border-top: 1px dashed #000; margin-top: 6px; padding-top: 6px; }
         .border-bottom { border-bottom: 1px dashed #000; margin-bottom: 6px; padding-bottom: 6px; }
         .row-line { display: flex; justify-content: space-between; margin: 3px 0; }
+        @page { size: 76mm auto; margin: 0; }
         @media print {
-            body { background: #fff; padding: 0; }
-            .ticket { box-shadow: none; width: 100%; padding: 0; }
+            body { background: #fff; padding: 0; width: 74mm !important; }
+            .ticket { box-shadow: none; width: 72mm !important; padding: 3mm 6mm 3mm 2.5mm !important; margin: 0 auto; }
             .no-print { display: none; }
         }
     </style>

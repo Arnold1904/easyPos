@@ -104,10 +104,43 @@ async function cargarPedidosPendientes(showLoading = true) {
     if (kpiCant) kpiCant.textContent = pedidosPorCobrar.length;
     if (kpiTot) kpiTot.textContent = `${MONEDA} ${numberFormat(totalPorCobrar)}`;
 
+    // Verificar si viene una mesa o pedido específico por parámetro de URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlMesaId = urlParams.get('mesa_id');
+    const urlPedidoId = urlParams.get('pedido_id');
+
+    let pedidoPorSeleccionar = null;
+
+    if (urlPedidoId) {
+        pedidoPorSeleccionar = pedidosPorCobrar.find(p => String(p.id) === String(urlPedidoId));
+    }
+    if (!pedidoPorSeleccionar && urlMesaId) {
+        pedidoPorSeleccionar = pedidosPorCobrar.find(p => String(p.mesa_id) === String(urlMesaId));
+    }
+
+    // Si viene por URL, asegurar traer los cambios más recientes directamente de la base de datos
+    if (urlPedidoId || urlMesaId) {
+        const idAConsultar = urlPedidoId || pedidoPorSeleccionar?.id;
+        if (idAConsultar) {
+            const pedidoFresco = await DB.obtenerPedidoPorId(idAConsultar);
+            if (pedidoFresco) {
+                const idx = pedidosPorCobrar.findIndex(x => x.id === pedidoFresco.id);
+                if (idx !== -1) {
+                    pedidosPorCobrar[idx] = pedidoFresco;
+                } else if (pedidoFresco.estado !== 'pagado' && pedidoFresco.estado !== 'cancelado') {
+                    pedidosPorCobrar.unshift(pedidoFresco);
+                }
+                pedidoPorSeleccionar = pedidoFresco;
+            }
+        }
+    }
+
     renderPedidosCobro();
 
-    // Si había un pedido seleccionado y aún existe, mantenerlo; sino, seleccionar el primero
-    if (pedidoCobroActual) {
+    // Priorizar pedido seleccionado por URL, luego el previo activo, o el primero
+    if (pedidoPorSeleccionar) {
+        seleccionarPedidoParaCobro(pedidoPorSeleccionar.id, true);
+    } else if (pedidoCobroActual) {
         const existe = pedidosPorCobrar.find(p => p.id === pedidoCobroActual.id);
         if (existe) {
             seleccionarPedidoParaCobro(existe.id, false);
