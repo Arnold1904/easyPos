@@ -212,14 +212,14 @@ const UI = {
         if (topbarContainer) {
             topbarContainer.innerHTML = `
                 <header class="top-navbar">
-                    <div class="d-flex align-items-center gap-3">
-                        <button type="button" class="btn btn-outline-secondary d-lg-none" id="mobileMenuBtn" aria-label="Abrir menú lateral">
+                    <div class="d-flex align-items-center gap-2 gap-md-3 flex-grow-1 min-w-0 overflow-hidden me-2">
+                        <button type="button" class="btn btn-outline-secondary d-lg-none flex-shrink-0" id="mobileMenuBtn" aria-label="Abrir menú lateral">
                             <i class="fa-solid fa-bars"></i>
                         </button>
-                        <h4 class="mb-0 fw-bold" id="paginaTituloDisplay"></h4>
-                        <div id="topbarActionsSlot" class="d-flex align-items-center gap-2 ms-2"></div>
+                        <h4 class="mb-0 fw-bold flex-shrink-0" id="paginaTituloDisplay"></h4>
+                        <div id="topbarActionsSlot" class="d-flex align-items-center gap-2 ms-1 ms-md-2 flex-grow-1 min-w-0 overflow-hidden"></div>
                     </div>
-                    <div class="d-flex align-items-center gap-3">
+                    <div class="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
                         <!-- Botón Tema Oscuro / Claro -->
                         <button type="button" class="btn btn-sm rounded-circle d-flex align-items-center justify-content-center theme-btn" id="themeToggleBtn" title="Cambiar tema">
                             <i class="fa-regular fa-moon fs-5" id="themeIcon"></i>

@@ -625,6 +625,236 @@ const DB = {
         }
     },
 
+    async guardarCambiosPedidoActivo(pedidoId, datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const { data: pedidoActual, error: errPed } = await sb
+                .from('pedidos')
+                .select(`
+                    id, total, subtotal, notas, mesa_id, tipo_pedido, estado,
+                    pedido_detalles ( id, producto_id, cantidad, precio_unitario, subtotal, sabores, notas )
+                `)
+                .eq('id', pedidoId)
+                .single();
+
+            if (errPed || !pedidoActual) {
+                throw new Error('No se encontró el pedido activo para actualizar');
+            }
+
+            const detallesActuales = pedidoActual.pedido_detalles || [];
+            const detallesActualesMap = {};
+            detallesActuales.forEach(d => {
+                detallesActualesMap[d.id] = d;
+            });
+
+            const itemsEnviados = datos.items || [];
+            const idsEnviados = new Set(
+                itemsEnviados.filter(i => i.detalle_id).map(i => parseInt(i.detalle_id))
+            );
+
+            let huboEdicionExistentes = false;
+            let subtotalAnexo = 0;
+            const itemsAnexadosParaCocina = [];
+
+            // 1. Detectar platos existentes que fueron eliminados de la comanda
+            for (const detAnt of detallesActuales) {
+                if (!idsEnviados.has(detAnt.id)) {
+                    const { error: errDel } = await sb.from('pedido_detalles').delete().eq('id', detAnt.id);
+                    if (errDel) throw errDel;
+                    huboEdicionExistentes = true;
+
+                    // Devolver stock si el producto es inventariable
+                    const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual').eq('id', detAnt.producto_id).single();
+                    if (prod && prod.es_inventariable) {
+                        const nuevoStock = prod.stock_actual + parseInt(detAnt.cantidad || 0);
+                        await sb.from('productos').update({
+                            stock_actual: nuevoStock,
+                            estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                        }).eq('id', detAnt.producto_id);
+
+                        await sb.from('movimientos_inventario').insert({
+                            producto_id: detAnt.producto_id,
+                            tipo: 'anulacion',
+                            cantidad: parseInt(detAnt.cantidad || 0),
+                            stock_anterior: prod.stock_actual,
+                            stock_nuevo: nuevoStock,
+                            referencia_id: pedidoId,
+                            usuario_id: datos.usuario_id || null,
+                            motivo: `Plato retirado en edición de Pedido #${pedidoId}`
+                        });
+                    }
+                }
+            }
+
+            // 2. Procesar ítems en la comanda (actualizar existentes o insertar nuevos anexos)
+            let nuevoTotal = 0;
+
+            for (const item of itemsEnviados) {
+                const prodId = item.producto_id || item.id;
+                const cant = Math.max(1, parseInt(item.cantidad || 1));
+                const prec = parseFloat(item.precio || 0);
+                const sub = cant * prec;
+                nuevoTotal += sub;
+
+                const saboresVal = Array.isArray(item.sabores) ? item.sabores.join(', ') : (item.sabores || null);
+                const notasVal = item.notas || null;
+                const detId = item.detalle_id ? parseInt(item.detalle_id) : null;
+
+                if (detId && detallesActualesMap[detId]) {
+                    const detAnt = detallesActualesMap[detId];
+                    const cantAnt = parseInt(detAnt.cantidad || 0);
+                    const diffCant = cant - cantAnt;
+                    const cambioSabores = (detAnt.sabores || '') !== (saboresVal || '');
+                    const cambioNotas = (detAnt.notas || '') !== (notasVal || '');
+
+                    if (diffCant !== 0 || cambioSabores || cambioNotas) {
+                        const { error: errUpdDet } = await sb.from('pedido_detalles').update({
+                            cantidad: cant,
+                            precio_unitario: prec,
+                            subtotal: sub,
+                            sabores: saboresVal,
+                            notas: notasVal
+                        }).eq('id', detId);
+
+                        if (errUpdDet) throw errUpdDet;
+
+                        if (diffCant > 0) {
+                            subtotalAnexo += (diffCant * prec);
+                            itemsAnexadosParaCocina.push({
+                                producto_id: prodId,
+                                nombre: item.nombre || 'Producto',
+                                cantidad: diffCant,
+                                precio: prec,
+                                sabores: saboresVal || '',
+                                notas: notasVal || ''
+                            });
+                        } else {
+                            huboEdicionExistentes = true;
+                        }
+
+                        // Ajustar inventario si cambió la cantidad
+                        if (diffCant !== 0) {
+                            const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual').eq('id', prodId).single();
+                            if (prod && prod.es_inventariable) {
+                                const nuevoStock = prod.stock_actual - diffCant;
+                                await sb.from('productos').update({
+                                    stock_actual: nuevoStock,
+                                    estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                                }).eq('id', prodId);
+
+                                await sb.from('movimientos_inventario').insert({
+                                    producto_id: prodId,
+                                    tipo: diffCant > 0 ? 'salida_venta' : 'anulacion',
+                                    cantidad: Math.abs(diffCant),
+                                    stock_anterior: prod.stock_actual,
+                                    stock_nuevo: nuevoStock,
+                                    referencia_id: pedidoId,
+                                    usuario_id: datos.usuario_id || null,
+                                    motivo: diffCant > 0
+                                        ? `Aumento de cantidad (+${diffCant}) en Pedido #${pedidoId}`
+                                        : `Disminución de cantidad (${diffCant}) en Pedido #${pedidoId}`
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    // Plato completamente nuevo anexado al pedido
+                    const { error: errIns } = await sb.from('pedido_detalles').insert({
+                        pedido_id: pedidoId,
+                        producto_id: prodId,
+                        cantidad: cant,
+                        precio_unitario: prec,
+                        subtotal: sub,
+                        sabores: saboresVal,
+                        notas: notasVal
+                    });
+
+                    if (errIns) throw errIns;
+
+                    subtotalAnexo += sub;
+                    itemsAnexadosParaCocina.push({
+                        producto_id: prodId,
+                        nombre: item.nombre || 'Producto',
+                        cantidad: cant,
+                        precio: prec,
+                        sabores: saboresVal || '',
+                        notas: notasVal || ''
+                    });
+
+                    // Descontar inventario
+                    const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual').eq('id', prodId).single();
+                    if (prod && prod.es_inventariable) {
+                        const nuevoStock = prod.stock_actual - cant;
+                        await sb.from('productos').update({
+                            stock_actual: nuevoStock,
+                            estado: nuevoStock > 0 ? 'disponible' : 'agotado'
+                        }).eq('id', prodId);
+
+                        await sb.from('movimientos_inventario').insert({
+                            producto_id: prodId,
+                            tipo: 'salida_venta',
+                            cantidad: cant,
+                            stock_anterior: prod.stock_actual,
+                            stock_nuevo: nuevoStock,
+                            referencia_id: pedidoId,
+                            usuario_id: datos.usuario_id || null,
+                            motivo: `Anexo de plato a Pedido #${pedidoId}`
+                        });
+                    }
+                }
+            }
+
+            // 3. Actualizar cabecera del pedido
+            const tipoNuevo = datos.tipo_pedido || pedidoActual.tipo_pedido || 'mesa';
+            const nuevaMesaId = (tipoNuevo === 'mesa') ? (datos.mesa_id || pedidoActual.mesa_id) : null;
+
+            const updatePedidoPayload = {
+                tipo_pedido: tipoNuevo,
+                mesa_id: nuevaMesaId,
+                cliente_nombre: datos.cliente_nombre || 'General',
+                telefono_cliente: datos.telefono_cliente || null,
+                direccion_entrega: datos.direccion_entrega || null,
+                notas: datos.notas !== undefined ? (datos.notas || null) : pedidoActual.notas,
+                subtotal: nuevoTotal,
+                total: nuevoTotal,
+                actualizado_en: new Date().toISOString()
+            };
+
+            if (itemsAnexadosParaCocina.length > 0) {
+                updatePedidoPayload.estado = 'en_preparacion';
+            }
+
+            const { error: errUpdPed } = await sb.from('pedidos').update(updatePedidoPayload).eq('id', pedidoId);
+            if (errUpdPed) throw errUpdPed;
+
+            // Si cambió la mesa asignada, actualizar estados de mesa
+            if (pedidoActual.mesa_id && pedidoActual.mesa_id !== nuevaMesaId) {
+                await sb.from('mesas').update({ estado: 'disponible' }).eq('id', pedidoActual.mesa_id);
+            }
+            if (nuevaMesaId) {
+                await sb.from('mesas').update({ estado: 'ocupada' }).eq('id', nuevaMesaId);
+            }
+
+            return {
+                success: true,
+                pedido_id: pedidoId,
+                total_anexo: subtotalAnexo,
+                nuevo_total: nuevoTotal,
+                es_anexo: itemsAnexadosParaCocina.length > 0,
+                hubo_edicion: huboEdicionExistentes,
+                items_anexados: itemsAnexadosParaCocina,
+                message: itemsAnexadosParaCocina.length > 0
+                    ? `¡Pedido #${pedidoId} actualizado y platos anexados!`
+                    : `¡Cambios guardados en el Pedido #${pedidoId}!`
+            };
+        } catch (err) {
+            console.error('[DB Guardar Cambios Pedido Activo]', err);
+            return { success: false, error: err.message || 'Error al actualizar el pedido activo' };
+        }
+    },
+
     // -------------------------------------------------------------
     // 4. COMANDAS Y PEDIDOS (TRANSACCIÓN ATÓMICA O ANEXO)
     // -------------------------------------------------------------
@@ -635,7 +865,12 @@ const DB = {
         const tipo = datos.tipo_pedido || 'mesa';
         const mesaId = (tipo === 'mesa') ? datos.mesa_id : null;
 
-        // Si se indicó explícitamente anexar a un pedido activo (domicilio, llevar o mesa)
+        // Si viene desde el modo de edición/anexión interactivo de comanda
+        if (datos.pedido_id_anexo && datos.modo_edicion_comanda) {
+            return await this.guardarCambiosPedidoActivo(datos.pedido_id_anexo, datos);
+        }
+
+        // Si se indicó explícitamente anexar a un pedido activo (modo solo anexo)
         if (datos.pedido_id_anexo) {
             return await this.anexarAComanda(datos.pedido_id_anexo, datos.items, datos.usuario_id, datos.notas);
         }

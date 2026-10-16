@@ -2072,5 +2072,314 @@ body {
     }
 }
 
+/* ==========================================================================
+   PAPELES CON CLIP EN EL NAVBAR (PEDIDOS ACTIVOS EN TIEMPO REAL)
+   ========================================================================== */
+.navbar-clips-rail {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow-x: auto;
+    overflow-y: visible;
+    padding: 8px 6px 4px 6px;
+    scrollbar-width: thin;
+    flex-grow: 1;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+}
+
+.navbar-clips-rail::-webkit-scrollbar {
+    height: 4px;
+}
+
+.navbar-clips-rail::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.45);
+    border-radius: 9999px;
+}
+
+/* Tarjeta tipo papel de comanda sujetada con un clip */
+.order-paper-clip {
+    position: relative;
+    background: linear-gradient(180deg, #fffef9 0%, #fef9e7 100%);
+    border: 1px solid #dfd8c0;
+    border-top: 3px solid #64748b;
+    border-radius: 3px 3px 6px 6px;
+    padding: 5px 10px 4px 10px;
+    min-width: 125px;
+    max-width: 185px;
+    cursor: pointer;
+    user-select: none;
+    flex-shrink: 0;
+    box-shadow: 0 3px 6px -1px rgba(15, 23, 42, 0.08), 0 1px 0 rgba(203, 213, 225, 0.8);
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.15;
+}
+
+/* Efecto de borde inferior dentado/papel sutil */
+.order-paper-clip::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    bottom: -2px;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, #cbd5e1 0px, #cbd5e1 4px, transparent 4px, transparent 7px);
+    opacity: 0.65;
+}
+
+.order-paper-clip:hover {
+    transform: translateY(-2px) rotate(-0.6deg);
+    box-shadow: 0 6px 14px -2px rgba(15, 23, 42, 0.15);
+    border-color: #94a3b8;
+}
+
+/* Colores de cabecera del papel según tipo de pedido */
+.order-paper-clip.clip-tipo-mesa {
+    border-top-color: #2563eb;
+}
+
+.order-paper-clip.clip-tipo-llevar {
+    border-top-color: #f59e0b;
+}
+
+.order-paper-clip.clip-tipo-domicilio {
+    border-top-color: #0891b2;
+}
+
+/* El clip metálico en la parte superior del papel */
+.order-paper-clip-pin {
+    position: absolute;
+    top: -8px;
+    left: 8px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+    border: 1.5px solid #64748b;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.62rem;
+    transform: rotate(-20deg);
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.18);
+    transition: all 0.2s ease;
+    z-index: 2;
+}
+
+/* Estado Activo (Papel seleccionado actualmente en la comanda) */
+.order-paper-clip.active {
+    background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
+    border: 1.5px solid #10b981;
+    border-top: 3.5px solid #059669;
+    box-shadow: 0 6px 14px -2px rgba(16, 185, 129, 0.28);
+    transform: translateY(-2px);
+}
+
+.order-paper-clip.active .order-paper-clip-pin {
+    background: #10b981;
+    border-color: #047857;
+    color: #ffffff;
+    transform: rotate(0deg) scale(1.12);
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.45);
+}
+
+.order-paper-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-left: 14px;
+    margin-bottom: 2px;
+}
+
+.order-paper-title {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.order-paper-id {
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: #64748b;
+    background-color: rgba(15, 23, 42, 0.06);
+    padding: 1px 4px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.order-paper-bottom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 0.7rem;
+}
+
+.order-paper-meta {
+    color: #475569;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 90px;
+}
+
+.order-paper-total {
+    font-weight: 800;
+    color: #059669;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Botón "+ Nueva" en el riel de clips */
+.order-paper-new-btn {
+    border: 1.5px dashed #94a3b8;
+    background-color: #f8fafc;
+    color: #334155;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.18s ease;
+}
+
+.order-paper-new-btn:hover {
+    border-color: #10b981;
+    color: #059669;
+    background-color: #f0fdf4;
+}
+
+.order-paper-new-btn.active {
+    background-color: #10b981;
+    border-style: solid;
+    border-color: #059669;
+    color: #ffffff;
+    box-shadow: 0 3px 8px rgba(16, 185, 129, 0.25);
+}
+
+/* Modo Oscuro para Papeles con Clip */
+[data-bs-theme="dark"] .order-paper-clip {
+    background: linear-gradient(180deg, #1e293b 0%, #172033 100%);
+    border-color: #334155;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+[data-bs-theme="dark"] .order-paper-clip.clip-tipo-mesa {
+    border-top-color: #3b82f6;
+}
+
+[data-bs-theme="dark"] .order-paper-clip.clip-tipo-llevar {
+    border-top-color: #fbbf24;
+}
+
+[data-bs-theme="dark"] .order-paper-clip.clip-tipo-domicilio {
+    border-top-color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .order-paper-clip.active {
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.22) 0%, rgba(5, 150, 105, 0.14) 100%);
+    border-color: #10b981;
+    border-top-color: #34d399;
+}
+
+[data-bs-theme="dark"] .order-paper-title {
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .order-paper-id {
+    color: #cbd5e1;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .order-paper-meta {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .order-paper-total {
+    color: #34d399;
+}
+
+[data-bs-theme="dark"] .order-paper-clip-pin {
+    background: #334155;
+    border-color: #64748b;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .order-paper-new-btn {
+    background-color: #1e293b;
+    border-color: #475569;
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .order-paper-new-btn.active {
+    background-color: #10b981;
+    border-color: #059669;
+    color: #ffffff;
+}
+
+/* Badges de estado de plato dentro de la Comanda */
+.badge-item-existente {
+    background-color: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 9999px;
+}
+
+.badge-item-nuevo {
+    background-color: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 9999px;
+}
+
+.badge-item-editado {
+    background-color: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 9999px;
+}
+
+[data-bs-theme="dark"] .badge-item-existente {
+    background-color: rgba(2, 132, 199, 0.2);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.3);
+}
+
+[data-bs-theme="dark"] .badge-item-nuevo {
+    background-color: rgba(22, 163, 74, 0.2);
+    color: #4ade80;
+    border-color: rgba(74, 222, 128, 0.3);
+}
+
+[data-bs-theme="dark"] .badge-item-editado {
+    background-color: rgba(217, 119, 6, 0.2);
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.3);
+}
+
+
 
 

@@ -25,6 +25,7 @@ let comanda = {
 
 let productoParaSabores = null;
 let saboresSeleccionadosTemp = [];
+let itemIndexEditandoSabores = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.protegerVista(['admin', 'mesero', 'cajero'])) return;
@@ -34,52 +35,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tituloDisplay = document.getElementById('paginaTituloDisplay');
     if (tituloDisplay) tituloDisplay.textContent = 'Pedidos';
 
-    // Inyectar botones de acción en el topbar (Solo Admin)
+    // Inicializar el contenedor de papeles con clip en el Navbar (Topbar)
     const topbarActions = document.getElementById('topbarActionsSlot');
     if (topbarActions) {
-        if (Auth.esAdmin()) {
-            topbarActions.innerHTML = `
-                <button type="button" class="btn btn-sm text-white px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 shadow-sm" style="background-color: #6366f1; border: none; border-radius: 8px;" onclick="abrirModalCrearCategoria()" title="Crear nueva categoría">
-                    <i class="fa-solid fa-layer-group"></i> <span>+ Categoría</span>
-                </button>
-                <button type="button" class="btn btn-sm text-white px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 shadow-sm" style="background-color: #10b981; border: none; border-radius: 8px;" onclick="abrirModalRegistrarProducto()" title="Registrar nuevo producto">
-                    <i class="fa-solid fa-plus"></i> <span>+ Producto</span>
-                </button>
-                <div class="dropdown">
-                    <button class="btn btn-sm btn-outline-secondary px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 shadow-sm bg-white dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 8px;">
-                        <i class="fa-solid fa-sliders"></i> <span>Catálogo</span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
-                        <li>
-                            <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" onclick="abrirModalGestionCategorias()">
-                                <i class="fa-solid fa-layer-group text-primary"></i>
-                                <span>Gestionar Categorías</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" onclick="abrirModalGestionProductos()">
-                                <i class="fa-solid fa-boxes-stacked text-success"></i>
-                                <span>Gestionar Productos</span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-            `;
-        } else {
-            topbarActions.innerHTML = '';
-        }
+        topbarActions.innerHTML = `<div class="navbar-clips-rail" id="navbarPedidosClipsContainer"></div>`;
     }
 
-    // Leer parámetros de URL (si viene desde mesas.html)
+    // Leer parámetros de URL (si viene desde mesas.html o enlace directo)
     const urlParams = new URLSearchParams(window.location.search);
     const mesaIdParam = urlParams.get('mesa_id');
+    const pedidoIdParam = urlParams.get('pedido_id');
     if (mesaIdParam) {
         comanda.mesaId = parseInt(mesaIdParam);
     }
 
     // Cargar datos
     await cargarDatosIniciales();
-    cambiarTipoPedido(comanda.tipoPedido);
+
+    // Si viene con pedido_id o una mesa ocupada con pedido activo, cargarlo en la comanda
+    if (pedidoIdParam) {
+        seleccionarPedidoParaAnexar(parseInt(pedidoIdParam));
+    } else if (comanda.mesaId) {
+        const mesaSel = mesasDisponibles.find(m => m.id === comanda.mesaId);
+        if (mesaSel && mesaSel.pedido_activo_id) {
+            seleccionarPedidoParaAnexar(mesaSel.pedido_activo_id);
+        } else {
+            cambiarTipoPedido(comanda.tipoPedido);
+        }
+    } else {
+        cambiarTipoPedido(comanda.tipoPedido);
+    }
+
     initImageDropzone();
 
     // Sincronización en tiempo real de pedidos activos
@@ -144,16 +130,29 @@ function poblarSelectMesas() {
 
     actualizarAlertaMesaOcupada();
 
-    select.addEventListener('change', (e) => {
+    select.onchange = (e) => {
         comanda.mesaId = e.target.value ? parseInt(e.target.value) : null;
+        if (comanda.mesaId) {
+            const mesa = mesasDisponibles.find(m => m.id === comanda.mesaId);
+            if (mesa && mesa.estado === 'ocupada' && mesa.pedido_activo_id && comanda.pedidoIdAnexo !== mesa.pedido_activo_id) {
+                seleccionarPedidoParaAnexar(mesa.pedido_activo_id, true);
+                return;
+            }
+        }
         actualizarAlertaMesaOcupada();
-    });
+    };
 }
 
 function actualizarAlertaMesaOcupada() {
     const banner = document.getElementById('bannerMesaOcupada');
     const txt = document.getElementById('txtBannerMesaOcupada');
     if (!banner) return;
+
+    // Si ya está cargado en modo edición/anexo, el bannerPedidoAnexo ya muestra el estado
+    if (comanda.pedidoIdAnexo) {
+        banner.classList.add('d-none');
+        return;
+    }
 
     if (comanda.tipoPedido === 'mesa' && comanda.mesaId) {
         const mesa = mesasDisponibles.find(m => m.id === comanda.mesaId);
@@ -187,19 +186,11 @@ function cambiarTipoPedido(tipo) {
     if (secLlevar) secLlevar.style.display = (tipo === 'llevar') ? 'block' : 'none';
     if (secDom) secDom.style.display = (tipo === 'domicilio') ? 'block' : 'none';
 
-    // Si había un pedido anexo seleccionado de otro tipo, desvincularlo
-    if (comanda.pedidoIdAnexo) {
-        const pedAct = pedidosActivosTotales.find(p => p.id === comanda.pedidoIdAnexo);
-        if (pedAct && pedAct.tipo_pedido !== tipo) {
-            desvincularAnexoPedido();
-        }
-    }
-
     actualizarAlertaMesaOcupada();
 }
 
 // -----------------------------------------------------------------
-// GESTIÓN DE PEDIDOS ACTIVOS Y ANEXIÓN (MESAS, LLEVAR, DOMICILIOS)
+// GESTIÓN DE PEDIDOS ACTIVOS Y PAPELES CON CLIP EN EL NAVBAR
 // -----------------------------------------------------------------
 async function actualizarPedidosActivos() {
     try {
@@ -226,6 +217,7 @@ async function actualizarPedidosActivos() {
         if (cantModal) cantModal.textContent = `${pedidosActivosTotales.length} pedidos en curso`;
 
         poblarSelectsPedidosActivos();
+        renderPedidosClipNavbar();
 
         // Si el modal está visible, re-renderizar su contenido
         const modalEl = document.getElementById('modalPedidosActivos');
@@ -233,7 +225,7 @@ async function actualizarPedidosActivos() {
             renderModalPedidosActivos();
         }
 
-        // Si tenemos un anexo seleccionado, refrescar su banner
+        // Si tenemos un pedido activo seleccionado en la comanda, refrescar su banner
         if (comanda.pedidoIdAnexo) {
             const pedAct = pedidosActivosTotales.find(p => p.id === comanda.pedidoIdAnexo);
             if (pedAct) {
@@ -245,6 +237,94 @@ async function actualizarPedidosActivos() {
     } catch (e) {
         console.warn('Error al actualizar pedidos activos:', e);
     }
+}
+
+function renderPedidosClipNavbar() {
+    let rail = document.getElementById('navbarPedidosClipsContainer');
+    if (!rail) {
+        const slot = document.getElementById('topbarActionsSlot');
+        if (!slot) return;
+        slot.innerHTML = `<div class="navbar-clips-rail" id="navbarPedidosClipsContainer"></div>`;
+        rail = document.getElementById('navbarPedidosClipsContainer');
+    }
+    if (!rail) return;
+
+    const esNuevaActiva = !comanda.pedidoIdAnexo;
+    let html = `
+        <button type="button" class="order-paper-new-btn ${esNuevaActiva ? 'active' : ''}" onclick="iniciarNuevaComandaDesdeClip()" title="Crear un nuevo pedido limpio">
+            <i class="fa-solid fa-plus"></i>
+            <span>Nueva</span>
+        </button>
+    `;
+
+    if (pedidosActivosTotales.length === 0) {
+        html += `
+            <span class="text-secondary small ms-1 d-none d-md-inline-flex align-items-center gap-1" style="font-size: 0.76rem; white-space: nowrap;">
+                <i class="fa-solid fa-paperclip opacity-50"></i>
+                <span>Sin pedidos activos</span>
+            </span>
+        `;
+        rail.innerHTML = html;
+        return;
+    }
+
+    pedidosActivosTotales.forEach(p => {
+        const isActive = (comanda.pedidoIdAnexo === p.id);
+        const tipo = p.tipo_pedido || 'mesa';
+
+        let iconoTipo = 'fa-chair text-primary';
+        let tituloDestino = '';
+
+        if (tipo === 'mesa') {
+            const num = String(p.mesas?.numero || p.mesa_numero || '--').trim();
+            tituloDestino = num.toLowerCase().startsWith('mesa') ? num : `Mesa ${num}`;
+            iconoTipo = 'fa-chair text-primary';
+        } else if (tipo === 'llevar') {
+            tituloDestino = 'Llevar';
+            iconoTipo = 'fa-bag-shopping text-warning';
+        } else {
+            tituloDestino = 'Domicilio';
+            iconoTipo = 'fa-motorcycle text-info';
+        }
+
+        const detalles = p.pedido_detalles || [];
+        const cantPlatos = detalles.reduce((acc, d) => acc + parseInt(d.cantidad || 1), 0);
+
+        const rawCli = (p.cliente_nombre || '').trim();
+        const esGenerico = !rawCli || rawCli.toLowerCase() === 'general' || /^mesa\s*\d+/i.test(rawCli);
+        const metaTexto = !esGenerico ? rawCli : `${cantPlatos} ${cantPlatos === 1 ? 'plato' : 'platos'}`;
+
+        html += `
+            <div class="order-paper-clip clip-tipo-${escapeHtml(tipo)} ${isActive ? 'active' : ''}"
+                 onclick="seleccionarPedidoParaAnexar(${p.id})"
+                 title="Pedido #${p.id} (${escapeHtml(tituloDestino)}) • Clic para editar o anexar platos en la comanda">
+                <div class="order-paper-clip-pin">
+                    <i class="fa-solid fa-paperclip"></i>
+                </div>
+                <div class="order-paper-top-row">
+                    <span class="order-paper-title">
+                        <i class="fa-solid ${iconoTipo} me-1"></i>${escapeHtml(tituloDestino)}
+                    </span>
+                    <span class="order-paper-id">#${p.id}</span>
+                </div>
+                <div class="order-paper-bottom-row">
+                    <span class="order-paper-meta">${escapeHtml(metaTexto)}</span>
+                    <span class="order-paper-total">${MONEDA} ${numberFormat(p.total)}</span>
+                </div>
+            </div>
+        `;
+    });
+
+    rail.innerHTML = html;
+}
+
+function iniciarNuevaComandaDesdeClip() {
+    if (!comanda.pedidoIdAnexo && comanda.items.length === 0) {
+        posToast('Ya estás en una comanda nueva', 'info');
+        return;
+    }
+    desvincularAnexoPedido(true);
+    posToast('Lista para registrar un nuevo pedido', 'info');
 }
 
 function poblarSelectsPedidosActivos() {
@@ -448,9 +528,9 @@ function renderModalPedidosActivos() {
                                 <i class="fa-solid fa-print text-primary"></i>
                                 <span>Precuenta</span>
                             </button>
-                            <button type="button" class="btn btn-sm text-white py-1.5 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #0284c7; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})">
-                                <i class="fa-solid fa-plus-circle"></i>
-                                <span>Anexar Platos</span>
+                            <button type="button" class="btn btn-sm text-white py-1.5 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #10b981; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})">
+                                <i class="fa-solid fa-paperclip"></i>
+                                <span>Cargar en Comanda</span>
                             </button>
                         </div>
                     </div>
@@ -466,7 +546,7 @@ function imprimirPrecuentaModal(pedidoId) {
     window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
-function seleccionarPedidoParaAnexar(pedidoId) {
+function seleccionarPedidoParaAnexar(pedidoId, conservarItemsNuevos = false) {
     const p = pedidosActivosTotales.find(x => x.id === pedidoId);
     if (!p) return;
 
@@ -477,6 +557,10 @@ function seleccionarPedidoParaAnexar(pedidoId) {
         if (inst) inst.hide();
     }
 
+    const itemsNuevosPrevios = conservarItemsNuevos
+        ? comanda.items.filter(i => !i.esExistente)
+        : [];
+
     comanda.pedidoIdAnexo = p.id;
     comanda.tipoPedido = p.tipo_pedido;
 
@@ -484,7 +568,11 @@ function seleccionarPedidoParaAnexar(pedidoId) {
 
     // Llenar campos según tipo
     const inputRef = document.getElementById('inputClienteRef');
-    if (inputRef) inputRef.value = p.cliente_nombre || '';
+    const cliVal = (p.cliente_nombre && p.cliente_nombre.toLowerCase() !== 'general') ? p.cliente_nombre : '';
+    if (inputRef) inputRef.value = cliVal;
+
+    const inputNotas = document.getElementById('inputNotasGenerales');
+    if (inputNotas) inputNotas.value = p.notas || '';
 
     if (p.tipo_pedido === 'mesa') {
         const selMesa = document.getElementById('comandaMesaSelect');
@@ -506,17 +594,36 @@ function seleccionarPedidoParaAnexar(pedidoId) {
         if (inputDir) inputDir.value = p.direccion_entrega || '';
     }
 
+    // Cargar platos existentes del pedido dentro de la comanda para permitir editarlos o anexarles nuevos
+    const itemsDelPedido = (p.pedido_detalles || []).map(d => {
+        const prodId = d.producto_id || d.productos?.id;
+        const prodCat = catalogoProductos.find(cp => cp.id === prodId);
+        const saboresStr = Array.isArray(d.sabores) ? d.sabores.join(', ') : (d.sabores || '');
+        const cant = parseInt(d.cantidad || 1);
+        return {
+            detalleId: d.id,
+            productoId: prodId,
+            nombre: d.productos?.nombre || prodCat?.nombre || d.nombre || 'Producto',
+            precio: parseFloat(d.precio_unitario || d.productos?.precio || prodCat?.precio || 0),
+            cantidad: cant,
+            cantidadOriginal: cant,
+            sabores: saboresStr,
+            saboresOriginal: saboresStr,
+            notas: d.notas || '',
+            notasOriginal: d.notas || '',
+            esExistente: true
+        };
+    });
+
+    comanda.items = [...itemsDelPedido, ...itemsNuevosPrevios];
+
     actualizarBannerAnexo(p);
+    renderPedidosClipNavbar();
+    renderComanda();
 
-    // Ajustar botón de comanda
-    const btnConfirm = document.getElementById('btnEnviarComanda');
-    if (btnConfirm) {
-        btnConfirm.innerHTML = `<i class="fa-solid fa-plus-circle me-1"></i> Anexar Platos a Pedido #${p.id}`;
-    }
+    posToast(`Pedido #${p.id} cargado en la comanda (Edita o anexa platos)`, 'info');
 
-    posToast(`Anexando platos al Pedido #${p.id}`, 'info');
-
-    // Desplazar a la comanda
+    // Desplazar a la comanda en móvil si aplica
     const cardComanda = document.getElementById('cardComanda');
     if (cardComanda && window.innerWidth < 992) {
         cardComanda.scrollIntoView({ behavior: 'smooth' });
@@ -533,13 +640,17 @@ function actualizarBannerAnexo(p) {
     if (p.tipo_pedido === 'llevar') dest = 'Para Llevar';
     if (p.tipo_pedido === 'domicilio') dest = 'Domicilio';
 
-    titulo.textContent = `Anexando a ${dest} #${p.id}`;
-    const cliStr = p.cliente_nombre ? `Cliente: ${p.cliente_nombre} | ` : '';
-    detalle.innerHTML = `${cliStr}Total actual en cuenta: <b>${MONEDA} ${numberFormat(p.total)}</b>`;
+    titulo.textContent = `Editando / Anexando: ${dest} (#${p.id})`;
+    const rawCli = (p.cliente_nombre && p.cliente_nombre.toLowerCase() !== 'general') ? p.cliente_nombre : '';
+    const cliStr = rawCli ? `Cliente: <b>${escapeHtml(rawCli)}</b> • ` : '';
+    detalle.innerHTML = `${cliStr}Edita cantidades/notas de los platos actuales o agrega nuevos del catálogo.`;
     banner.classList.remove('d-none');
+
+    const bannerMesa = document.getElementById('bannerMesaOcupada');
+    if (bannerMesa) bannerMesa.classList.add('d-none');
 }
 
-function desvincularAnexoPedido() {
+function desvincularAnexoPedido(limpiarTodo = true) {
     comanda.pedidoIdAnexo = null;
     const banner = document.getElementById('bannerPedidoAnexo');
     if (banner) banner.classList.add('d-none');
@@ -549,10 +660,35 @@ function desvincularAnexoPedido() {
     const selLlev = document.getElementById('selectLlevarActivo');
     if (selLlev) selLlev.value = '';
 
+    if (limpiarTodo) {
+        comanda.items = [];
+        const inputRef = document.getElementById('inputClienteRef');
+        if (inputRef) inputRef.value = '';
+        const inputTelLlev = document.getElementById('inputTelLlevar');
+        if (inputTelLlev) inputTelLlev.value = '';
+        const inputTelDom = document.getElementById('inputTelDom');
+        if (inputTelDom) inputTelDom.value = '';
+        const inputDirDom = document.getElementById('inputDirDomicilio');
+        if (inputDirDom) inputDirDom.value = '';
+        const inputNotas = document.getElementById('inputNotasGenerales');
+        if (inputNotas) inputNotas.value = '';
+        const selMesa = document.getElementById('comandaMesaSelect');
+        if (selMesa) {
+            selMesa.value = '';
+            comanda.mesaId = null;
+        }
+    } else {
+        comanda.items = comanda.items.filter(i => !i.esExistente);
+    }
+
     const btnConfirm = document.getElementById('btnEnviarComanda');
     if (btnConfirm) {
         btnConfirm.innerHTML = '<i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina';
     }
+
+    actualizarAlertaMesaOcupada();
+    renderPedidosClipNavbar();
+    renderComanda();
 }
 
 function imprimirPrecuentaDeAnexoActual() {
@@ -750,12 +886,21 @@ function renderProductos(productos) {
 // -----------------------------------------------------------------
 // REGLA DE SABORES INTERACTIVA
 // -----------------------------------------------------------------
-function abrirModalSabores(prodId) {
+function abrirModalSabores(prodId, itemIdx = null) {
     const prod = catalogoProductos.find(p => p.id === prodId);
     if (!prod) return;
 
     productoParaSabores = prod;
-    saboresSeleccionadosTemp = [];
+    itemIndexEditandoSabores = (itemIdx !== null && itemIdx !== undefined) ? itemIdx : null;
+
+    if (itemIndexEditandoSabores !== null && comanda.items[itemIndexEditandoSabores]?.sabores) {
+        saboresSeleccionadosTemp = comanda.items[itemIndexEditandoSabores].sabores
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean);
+    } else {
+        saboresSeleccionadosTemp = [];
+    }
 
     const tipoRegla = prod.tipo_sabores || 'multi';
     let maxPermitido = 999;
@@ -777,8 +922,14 @@ function abrirModalSabores(prodId) {
     renderSaboresEnModal();
     actualizarContadorSaboresModal();
 
-    const modal = new bootstrap.Modal(document.getElementById('modalSeleccionSabores'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSeleccionSabores'));
     modal.show();
+}
+
+function editarSaboresItem(idx) {
+    const item = comanda.items[idx];
+    if (!item) return;
+    abrirModalSabores(item.productoId, idx);
 }
 
 function renderSaboresEnModal() {
@@ -838,7 +989,16 @@ function confirmarSaboresModal() {
         return;
     }
 
-    agregarItemAComanda(productoParaSabores.id, saboresSeleccionadosTemp.join(', '));
+    const nuevosSaboresStr = saboresSeleccionadosTemp.join(', ');
+    if (itemIndexEditandoSabores !== null && comanda.items[itemIndexEditandoSabores]) {
+        comanda.items[itemIndexEditandoSabores].sabores = nuevosSaboresStr;
+        itemIndexEditandoSabores = null;
+        renderComanda();
+        posToast('Sabores actualizados en el plato');
+    } else {
+        agregarItemAComanda(productoParaSabores.id, nuevosSaboresStr);
+    }
+
     bootstrap.Modal.getInstance(document.getElementById('modalSeleccionSabores'))?.hide();
 }
 
@@ -849,18 +1009,28 @@ function agregarItemAComanda(prodId, saboresStr = '') {
     const prod = catalogoProductos.find(p => p.id === prodId);
     if (!prod) return;
 
-    // Verificar si ya existe con exactamente los mismos sabores
-    const existente = comanda.items.find(i => i.productoId === prodId && (i.sabores || '') === (saboresStr || ''));
+    // Buscar si ya hay un ítem nuevo (no existente previamente en BD) con el mismo producto y sabores
+    const existente = comanda.items.find(i =>
+        !i.esExistente &&
+        i.productoId === prodId &&
+        (i.sabores || '') === (saboresStr || '')
+    );
+
     if (existente) {
         existente.cantidad++;
     } else {
         comanda.items.push({
+            detalleId: null,
             productoId: prod.id,
             nombre: prod.nombre,
             precio: parseFloat(prod.precio),
             cantidad: 1,
+            cantidadOriginal: 0,
             sabores: saboresStr,
-            notas: ''
+            saboresOriginal: '',
+            notas: '',
+            notasOriginal: '',
+            esExistente: false
         });
     }
 
@@ -901,14 +1071,21 @@ function editarNotasItem(idx) {
 }
 
 function limpiarComanda() {
-    if (comanda.items.length === 0) {
+    if (comanda.items.length === 0 && !comanda.pedidoIdAnexo) {
         posToast('La comanda ya está vacía', 'info');
         return;
     }
 
+    const tituloSwal = comanda.pedidoIdAnexo
+        ? '¿Salir de la edición y limpiar comanda?'
+        : '¿Limpiar comanda?';
+    const textoSwal = comanda.pedidoIdAnexo
+        ? `Se descartarán los cambios no guardados en el Pedido #${comanda.pedidoIdAnexo} y se iniciará una comanda nueva.`
+        : 'Se eliminarán todos los productos agregados a este pedido.';
+
     Swal.fire({
-        title: '¿Limpiar comanda?',
-        text: 'Se eliminarán todos los productos agregados a este pedido.',
+        title: tituloSwal,
+        text: textoSwal,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#ef4444',
@@ -916,12 +1093,8 @@ function limpiarComanda() {
         cancelButtonText: 'Cancelar'
     }).then(res => {
         if (res.isConfirmed) {
-            comanda.items = [];
-            const inputNotas = document.getElementById('inputNotasGenerales');
-            if (inputNotas) inputNotas.value = '';
-            desvincularAnexoPedido();
-            renderComanda();
-            posToast('Comanda limpiada');
+            desvincularAnexoPedido(true);
+            posToast('Comanda lista para un nuevo pedido');
         }
     });
 }
@@ -956,6 +1129,14 @@ function renderComanda() {
 
     if (!emptyBox || !itemsContainer || !list) return;
 
+    if (btnEnviar) {
+        if (comanda.pedidoIdAnexo) {
+            btnEnviar.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i> Actualizar Pedido #${comanda.pedidoIdAnexo} / Guardar Cambios`;
+        } else {
+            btnEnviar.innerHTML = `<i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina`;
+        }
+    }
+
     if (comanda.items.length === 0) {
         emptyBox.style.display = 'flex';
         itemsContainer.style.display = 'none';
@@ -985,11 +1166,36 @@ function renderComanda() {
         total += itemTot;
         cantTotal += it.cantidad;
 
+        const prodCat = catalogoProductos.find(cp => cp.id === it.productoId);
+        const tieneSaboresConfig = !!(prodCat && prodCat.tiene_sabores && Array.isArray(prodCat.sabores) && prodCat.sabores.length > 0);
+
+        let estadoItemBadge = '';
+        if (comanda.pedidoIdAnexo) {
+            if (it.esExistente) {
+                const diff = it.cantidad - (it.cantidadOriginal || 0);
+                const modificado = diff !== 0 ||
+                    (it.sabores || '') !== (it.saboresOriginal || '') ||
+                    (it.notas || '') !== (it.notasOriginal || '');
+                if (diff > 0) {
+                    estadoItemBadge = `<span class="badge-item-nuevo ms-1">+${diff} anexo</span>`;
+                } else if (modificado) {
+                    estadoItemBadge = `<span class="badge-item-editado ms-1">Editado</span>`;
+                } else {
+                    estadoItemBadge = `<span class="badge-item-existente ms-1">En cuenta</span>`;
+                }
+            } else {
+                estadoItemBadge = `<span class="badge-item-nuevo ms-1">+ Nuevo</span>`;
+            }
+        }
+
         html += `
             <div class="comanda-item-row p-2 px-3 border-bottom d-flex flex-column gap-1">
-                <div class="d-flex align-items-center justify-content-between">
-                    <strong class="text-dark small text-truncate" style="max-width: 175px;">${escapeHtml(it.nombre)}</strong>
-                    <span class="small fw-bold text-dark">${MONEDA} ${numberFormat(itemTot)}</span>
+                <div class="d-flex align-items-center justify-content-between gap-1">
+                    <div class="d-flex align-items-center overflow-hidden">
+                        <strong class="text-dark small text-truncate" style="max-width: 155px;" title="${escapeHtml(it.nombre)}">${escapeHtml(it.nombre)}</strong>
+                        ${estadoItemBadge}
+                    </div>
+                    <span class="small fw-bold text-dark flex-shrink-0">${MONEDA} ${numberFormat(itemTot)}</span>
                 </div>
                 ${it.sabores ? `<small class="text-warning-emphasis d-block" style="font-size: 0.72rem;"><i class="fa-solid fa-pizza-slice me-1"></i>${escapeHtml(it.sabores)}</small>` : ''}
                 ${it.notas ? `<small class="text-secondary fst-italic d-block" style="font-size: 0.72rem;"><i class="fa-solid fa-note-sticky me-1"></i>${escapeHtml(it.notas)}</small>` : ''}
@@ -999,11 +1205,16 @@ function renderComanda() {
                         <span class="btn btn-light py-0 px-2 fw-bold disabled" style="color: inherit;">${it.cantidad}</span>
                         <button type="button" class="btn btn-outline-secondary py-0 px-2 fw-bold" onclick="cambiarCantidadItem(${idx}, 1)">+</button>
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-link text-secondary p-0" onclick="editarNotasItem(${idx})" title="Notas">
+                    <div class="d-flex align-items-center gap-2">
+                        ${tieneSaboresConfig ? `
+                            <button type="button" class="btn btn-sm btn-link text-warning p-0" onclick="editarSaboresItem(${idx})" title="Cambiar sabores">
+                                <i class="fa-solid fa-pizza-slice"></i>
+                            </button>
+                        ` : ''}
+                        <button type="button" class="btn btn-sm btn-link text-secondary p-0" onclick="editarNotasItem(${idx})" title="Editar notas">
                             <i class="fa-solid fa-pen-to-square"></i>
                         </button>
-                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="eliminarItemComanda(${idx})" title="Eliminar">
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="eliminarItemComanda(${idx})" title="Eliminar plato">
                             <i class="fa-solid fa-trash"></i>
                         </button>
                     </div>
@@ -1044,9 +1255,9 @@ async function enviarComandaACocina() {
             return;
         }
         comanda.mesaId = parseInt(mesaSelect.value);
-        comanda.clienteNombre = refVal; // En blanco si no se ingresó
+        comanda.clienteNombre = refVal;
     } else if (comanda.tipoPedido === 'llevar') {
-        comanda.clienteNombre = refVal; // En blanco si no se ingresó
+        comanda.clienteNombre = refVal;
         comanda.telefonoCliente = document.getElementById('inputTelLlevar')?.value.trim() || '';
     } else if (comanda.tipoPedido === 'domicilio') {
         const dir = document.getElementById('inputDirDomicilio')?.value.trim();
@@ -1055,7 +1266,7 @@ async function enviarComandaACocina() {
             posAlert('La dirección de entrega es obligatoria para domicilios');
             return;
         }
-        comanda.clienteNombre = refVal; // En blanco si no se ingresó
+        comanda.clienteNombre = refVal;
         comanda.telefonoCliente = tel || '';
         comanda.direccionEntrega = dir;
     }
@@ -1065,10 +1276,13 @@ async function enviarComandaACocina() {
     let total = 0;
     comanda.items.forEach(i => { total += (i.cantidad * i.precio); });
 
+    const eraEdicionDeActivo = !!comanda.pedidoIdAnexo;
+
     const payload = {
         tipo_pedido: comanda.tipoPedido,
         mesa_id: comanda.mesaId,
         pedido_id_anexo: comanda.pedidoIdAnexo || null,
+        modo_edicion_comanda: eraEdicionDeActivo,
         usuario_id: Auth.obtenerUsuarioActual()?.id || 1,
         cliente_nombre: comanda.clienteNombre || null,
         telefono_cliente: comanda.telefonoCliente || null,
@@ -1076,7 +1290,9 @@ async function enviarComandaACocina() {
         total: total,
         notas: comanda.notas,
         items: comanda.items.map(i => ({
+            detalle_id: i.detalleId || null,
             producto_id: i.productoId,
+            nombre: i.nombre,
             cantidad: i.cantidad,
             precio: i.precio,
             sabores: i.sabores,
@@ -1086,7 +1302,7 @@ async function enviarComandaACocina() {
 
     const btn = document.getElementById('btnEnviarComanda');
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Enviando a cocina...';
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Guardando comanda...';
 
     const res = await DB.crearPedido(payload);
     btn.disabled = false;
@@ -1095,13 +1311,31 @@ async function enviarComandaACocina() {
     if (res.success) {
         const pedidoId = res.pedido_id;
         const esAnexo = !!res.es_anexo;
+        const itemsAnexados = res.items_anexados || [];
 
-        // Preparar y cachear datos en sessionStorage para impresión instantánea (0ms de latencia)
         const mesaNum = mesasDisponibles.find(m => m.id === comanda.mesaId)?.numero || null;
         let destinoStr = 'la orden';
         if (comanda.tipoPedido === 'mesa') destinoStr = mesaNum ? 'Mesa ' + mesaNum : 'la mesa';
         else if (comanda.tipoPedido === 'llevar') destinoStr = 'Para Llevar';
         else if (comanda.tipoPedido === 'domicilio') destinoStr = 'Domicilio';
+
+        // Si hubo platos anexados (o es un pedido nuevo), preparar los ítems que se enviarán a cocina
+        const itemsParaImprimir = (eraEdicionDeActivo && itemsAnexados.length > 0)
+            ? itemsAnexados.map(i => ({
+                cantidad: i.cantidad,
+                nombre: i.nombre || 'Producto',
+                sabores: Array.isArray(i.sabores) ? i.sabores.join(', ') : (i.sabores || ''),
+                notas: i.notas || ''
+            }))
+            : comanda.items.map(i => {
+                const prod = catalogoProductos.find(p => p.id === i.productoId);
+                return {
+                    cantidad: i.cantidad,
+                    nombre: prod?.nombre || i.nombre || 'Producto',
+                    sabores: Array.isArray(i.sabores) ? i.sabores.join(', ') : (i.sabores || ''),
+                    notas: i.notas || ''
+                };
+            });
 
         const printData = {
             id: pedidoId,
@@ -1114,15 +1348,7 @@ async function enviarComandaACocina() {
             atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Administrador General',
             fecha_hora: new Date().toISOString(),
             notas: comanda.notas,
-            items: comanda.items.map(i => {
-                const prod = catalogoProductos.find(p => p.id === i.productoId);
-                return {
-                    cantidad: i.cantidad,
-                    nombre: prod?.nombre || 'Producto',
-                    sabores: Array.isArray(i.sabores) ? i.sabores.join(', ') : (i.sabores || ''),
-                    notas: i.notas || ''
-                };
-            })
+            items: itemsParaImprimir
         };
 
         try {
@@ -1131,8 +1357,10 @@ async function enviarComandaACocina() {
             console.warn('[Impresión] No se pudo guardar comanda en sessionStorage:', e);
         }
 
-        // ENVIAR A IMPRIMIR COMANDA DE COCINA INMEDIATAMENTE
-        abrirVentanaImpresionComanda(pedidoId, esAnexo);
+        // Imprimir automáticamente si es pedido nuevo o si se anexaron platos nuevos a cocina
+        if (!eraEdicionDeActivo || esAnexo) {
+            abrirVentanaImpresionComanda(pedidoId, esAnexo);
+        }
 
         // Cerrar offcanvas interactivo en móviles
         const offcanvasEl = document.getElementById('comandaOffcanvas');
@@ -1140,13 +1368,23 @@ async function enviarComandaACocina() {
             bootstrap.Offcanvas.getInstance(offcanvasEl)?.hide();
         }
 
+        const tituloExito = eraEdicionDeActivo
+            ? (esAnexo ? '¡Pedido Actualizado y Platos Anexados!' : '¡Comanda Editada con Éxito!')
+            : '¡Comanda Enviada a Cocina!';
+
+        const descExito = eraEdicionDeActivo
+            ? (esAnexo
+                ? `<p class="mb-2">Se actualizaron los datos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) y se envió el anexo de platos nuevos a cocina.</p>`
+                : `<p class="mb-2">Se guardaron los cambios en los platos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}).</p>`)
+            : `<p class="mb-2">La comanda para cocina de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) fue enviada a imprimir.</p>`;
+
         Swal.fire({
-            title: esAnexo ? '¡Platos Anexados con Éxito!' : '¡Comanda Enviada a Cocina!',
+            title: tituloExito,
             html: `
-                <p class="mb-2">La comanda para cocina de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) fue enviada a imprimir.</p>
+                ${descExito}
                 <div class="p-2 bg-light rounded text-start small border mb-2">
-                    <div><b>Total de este envío:</b> ${MONEDA} ${numberFormat(total)}</div>
-                    ${esAnexo ? `<div class="text-primary fw-bold mt-1"><b>Total acumulado de la orden:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>` : ''}
+                    ${esAnexo && res.total_anexo ? `<div><b>Total anexado:</b> ${MONEDA} ${numberFormat(res.total_anexo)}</div>` : ''}
+                    <div class="text-primary fw-bold mt-1"><b>Total actualizado de la orden:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>
                 </div>
             `,
             icon: 'success',
@@ -1157,7 +1395,7 @@ async function enviarComandaACocina() {
             cancelButtonColor: '#6366f1',
             confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Precuenta Actualizada',
             denyButtonText: '<i class="fa-solid fa-list-check me-1"></i> Ver Pedidos Activos',
-            cancelButtonText: '<i class="fa-solid fa-rotate me-1"></i> Re-imprimir Cocina'
+            cancelButtonText: '<i class="fa-solid fa-rotate me-1"></i> Imprimir Cocina'
         }).then(r => {
             if (r.isConfirmed) {
                 window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
@@ -1168,15 +1406,10 @@ async function enviarComandaACocina() {
             }
         });
 
-        // Limpiar comanda
-        comanda.items = [];
-        if (refInput) refInput.value = '';
-        const inputNotas = document.getElementById('inputNotasGenerales');
-        if (inputNotas) inputNotas.value = '';
-        desvincularAnexoPedido();
-        renderComanda();
+        // Limpiar comanda y volver a estado limpio
+        desvincularAnexoPedido(true);
 
-        // Refrescar inventario, mesas y pedidos activos en pantalla
+        // Refrescar inventario, mesas y papeles con clip de pedidos activos en pantalla
         catalogoProductos = await DB.obtenerProductos();
         mesasDisponibles = await DB.obtenerMesasConPedidosActivos();
         poblarSelectMesas();
