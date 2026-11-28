@@ -220,6 +220,9 @@ const UI = {
                         <div id="topbarActionsSlot" class="d-flex align-items-center gap-2 ms-1 ms-md-2 flex-grow-1 min-w-0 overflow-hidden"></div>
                     </div>
                     <div class="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
+                        <!-- Estado / Control de Estación de Impresión PC -->
+                        <div id="topbarPrintStationSlot" class="d-flex align-items-center"></div>
+
                         <!-- Botón Tema Oscuro / Claro -->
                         <button type="button" class="btn btn-sm rounded-circle d-flex align-items-center justify-content-center theme-btn" id="themeToggleBtn" title="Cambiar tema">
                             <i class="fa-regular fa-moon fs-5" id="themeIcon"></i>
@@ -252,6 +255,10 @@ const UI = {
             });
 
             UI.updateThemeIcon(document.documentElement.getAttribute('data-bs-theme') || 'light');
+
+            if (window.PrintStation && typeof window.PrintStation.init === 'function') {
+                window.PrintStation.init();
+            }
         }
     }
 };

@@ -366,6 +366,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=1.2"></script>
     <script src="js/supabaseClient.js?v=1.2"></script>
+    <script src="js/auth.js"></script>
     <script src="js/db.js?v=1.2"></script>
 
     <script>
@@ -397,14 +398,42 @@
             return `${dia}/${mes}/${anio}<br>${hora}:${min}:${seg}`;
         }
 
+        let printJobIdActual = null;
+        let notificadoPadre = false;
+
+        function notificarPadre(type, errorMsg = null) {
+            if (!printJobIdActual || notificadoPadre) return;
+            if (window.parent && window.parent !== window) {
+                notificadoPadre = true;
+                try {
+                    const targetOrigin = (window.location.origin && window.location.origin !== 'null') ? window.location.origin : '*';
+                    window.parent.postMessage({
+                        type: type,
+                        jobId: printJobIdActual,
+                        error: errorMsg
+                    }, targetOrigin);
+                } catch (e) {}
+            }
+        }
+
         function ejecutarImpresion() {
             window.focus();
+            if (printJobIdActual) {
+                window.onafterprint = () => {
+                    notificarPadre('POS_PRINT_DONE');
+                };
+            }
             setTimeout(() => {
                 window.print();
+                if (printJobIdActual) {
+                    setTimeout(() => {
+                        notificarPadre('POS_PRINT_DONE');
+                    }, 1500);
+                }
             }, 50);
         }
 
-        function renderizarPrecuentaDOM(data) {
+        function renderizarPrecuentaDOM(data, conf = null) {
             // Nombre del negocio
             const empNombre = localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
             document.getElementById('txtRestauranteNombre').textContent = empNombre;
@@ -466,7 +495,7 @@
             } else {
                 let html = '';
                 items.forEach(it => {
-                    const cant = it.cantidad || 1;
+                    const cant = Number(it.cantidad) || 1;
                     const prec = parseFloat(it.precio_unitario || it.precio || it.productos?.precio || 0);
                     const sub = parseFloat(it.subtotal || (cant * prec) || 0);
                     subtotalCalculado += sub;
@@ -550,9 +579,12 @@
 
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
-            const id = urlParams.get('id');
+            let id = urlParams.get('id');
+            const jobId = urlParams.get('job_id');
             const mesaId = urlParams.get('mesa_id');
             const autoPrint = urlParams.get('auto') === 'true' || urlParams.get('autoprint') === 'true';
+
+            printJobIdActual = jobId || null;
 
             let comandaData = null;
             let conf = null;
@@ -560,8 +592,22 @@
             // Obtener configuración de negocio (logo, propina, nombre)
             try {
                 conf = await DB.obtenerConfiguracion();
+                if (conf?.nombre_restaurante) localStorage.setItem('pos_empresa_nombre', conf.nombre_restaurante);
+                if (conf?.logo) localStorage.setItem('pos_logo', conf.logo);
             } catch (e) {
                 console.warn('[Precuenta] Error obteniendo config:', e);
+            }
+
+            // Si viene desde cola remota y no trajo id en querystring, resolverlo del job
+            if (!id && jobId && typeof DB.obtenerTrabajoImpresionPorId === 'function') {
+                try {
+                    const job = await DB.obtenerTrabajoImpresionPorId(jobId);
+                    if (job) {
+                        id = job.pedido_id || job.payload?.pedido_id || job.payload?.id || null;
+                    }
+                } catch (e) {
+                    console.warn('[Precuenta] Error obteniendo job:', e);
+                }
             }
 
             // 1. Obtener directamente de la base de datos (La fuente segura con TODOS los platos y precios)
@@ -622,6 +668,7 @@
                         <small style="color: #64748b; font-weight: normal;">Verifica que la mesa tenga una orden activa.</small>
                     </div>
                 `;
+                notificarPadre('POS_PRINT_ERROR', 'Precuenta no encontrada');
                 return;
             }
 
@@ -629,6 +676,16 @@
 
             if (autoPrint && !autoImpresionEjecutada) {
                 autoImpresionEjecutada = true;
+                const logoImg = document.getElementById('precuentaLogoImg');
+                const esperarLogo = (logoImg && logoImg.getAttribute('src') && !logoImg.complete)
+                    ? new Promise(resolve => {
+                        const timer = setTimeout(resolve, 1200);
+                        logoImg.onload = () => { clearTimeout(timer); resolve(); };
+                        logoImg.onerror = () => { clearTimeout(timer); resolve(); };
+                    })
+                    : Promise.resolve();
+
+                await esperarLogo;
                 requestAnimationFrame(() => {
                     setTimeout(() => {
                         ejecutarImpresion();

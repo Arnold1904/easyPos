@@ -395,6 +395,10 @@ function limpiarPanelCobro() {
 
 function imprimirPrecuentaDesdePanel() {
     if (pedidoCobroActual) {
+        if (window.PrintStation) {
+            PrintStation.enviarPrecuenta(pedidoCobroActual.id);
+            return;
+        }
         window.open(`imprimir_precuenta.html?id=${pedidoCobroActual.id}&auto=true`, `precuenta_${pedidoCobroActual.id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
     }
 }

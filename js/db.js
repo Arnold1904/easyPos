@@ -1519,6 +1519,227 @@ const DB = {
             .limit(limit);
 
         return error ? [] : (data || []);
+    },
+
+    // -------------------------------------------------------------
+    // 8. COLA DE IMPRESIÓN REMOTA (ESTACIÓN PC PRINCIPAL)
+    // -------------------------------------------------------------
+    async encolarImpresion(datos) {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            const insertPayload = {
+                pedido_id: datos.pedido_id || null,
+                tipo_documento: datos.tipo_documento || 'comanda',
+                es_anexo: !!datos.es_anexo,
+                payload: datos.payload || {},
+                estado: 'pendiente',
+                solicitado_por: datos.solicitado_por || null,
+                dispositivo_origen: datos.dispositivo_origen || 'desconocido'
+            };
+
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .insert(insertPayload)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return { success: true, job: data };
+        } catch (err) {
+            console.error('[DB Encolar Impresión]', err);
+            return { success: false, error: err.message || 'No se pudo enviar el trabajo a la cola de impresión' };
+        }
+    },
+
+    async obtenerTrabajoImpresionPorId(jobId) {
+        const sb = window.getSupabase();
+        if (!sb || !jobId) return null;
+
+        try {
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .select('*')
+                .eq('id', jobId)
+                .maybeSingle();
+
+            if (error) {
+                console.error('[DB Obtener Trabajo Impresión]', error);
+                return null;
+            }
+            return data || null;
+        } catch (err) {
+            console.error('[DB Obtener Trabajo Impresión]', err);
+            return null;
+        }
+    },
+
+    async obtenerImpresionesPendientes(limit = 30) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        try {
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .select('*')
+                .eq('estado', 'pendiente')
+                .order('id', { ascending: true })
+                .limit(limit);
+
+            if (error) {
+                console.error('[DB Pendientes Impresión]', error);
+                return [];
+            }
+            return data || [];
+        } catch (err) {
+            console.error('[DB Pendientes Impresión]', err);
+            return [];
+        }
+    },
+
+    async obtenerHistorialImpresiones(limit = 30) {
+        const sb = window.getSupabase();
+        if (!sb) return [];
+
+        try {
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .select('*')
+                .order('id', { ascending: false })
+                .limit(limit);
+
+            if (error) {
+                console.error('[DB Historial Impresión]', error);
+                return [];
+            }
+            return data || [];
+        } catch (err) {
+            console.error('[DB Historial Impresión]', err);
+            return [];
+        }
+    },
+
+    async reclamarTrabajoImpresion(jobId, estacionId = 'estacion_pc') {
+        const sb = window.getSupabase();
+        if (!sb || !jobId) return { claimed: false };
+
+        try {
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .update({
+                    estado: 'imprimiendo',
+                    estacion_id: estacionId
+                })
+                .eq('id', jobId)
+                .eq('estado', 'pendiente')
+                .select()
+                .maybeSingle();
+
+            if (error || !data) {
+                return { claimed: false, error: error?.message || null };
+            }
+            return { claimed: true, job: data };
+        } catch (err) {
+            console.error('[DB Reclamar Impresión]', err);
+            return { claimed: false, error: err.message };
+        }
+    },
+
+    async marcarTrabajoImpreso(jobId, estado = 'impreso', errorDetalle = null) {
+        const sb = window.getSupabase();
+        if (!sb || !jobId) return { success: false };
+
+        try {
+            const payload = {
+                estado: estado,
+                error_detalle: errorDetalle || null
+            };
+            if (estado === 'impreso') {
+                payload.impreso_en = new Date().toISOString();
+            }
+
+            const { error } = await sb
+                .from('cola_impresion')
+                .update(payload)
+                .eq('id', jobId);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            console.error('[DB Marcar Impreso]', err);
+            return { success: false, error: err.message };
+        }
+    },
+
+    async reencolarTrabajoImpresion(jobId) {
+        const sb = window.getSupabase();
+        if (!sb || !jobId) return { success: false };
+
+        try {
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .update({
+                    estado: 'pendiente',
+                    estacion_id: null,
+                    error_detalle: null,
+                    impreso_en: null
+                })
+                .eq('id', jobId)
+                .select()
+                .single();
+
+            if (error) throw error;
+            return { success: true, job: data };
+        } catch (err) {
+            console.error('[DB Reencolar Impresión]', err);
+            return { success: false, error: err.message };
+        }
+    },
+
+    async actualizarEstadoTrabajoImpresion(jobId, estado) {
+        const sb = window.getSupabase();
+        if (!sb || !jobId) return { success: false };
+
+        try {
+            const { error } = await sb
+                .from('cola_impresion')
+                .update({ estado })
+                .eq('id', jobId);
+
+            if (error) throw error;
+            return { success: true };
+        } catch (err) {
+            return { success: false, error: err.message };
+        }
+    },
+
+    async recuperarTrabajosAtascados(segundosLimite = 120) {
+        const sb = window.getSupabase();
+        if (!sb) return 0;
+
+        try {
+            const corteIso = new Date(Date.now() - segundosLimite * 1000).toISOString();
+            const { data, error } = await sb
+                .from('cola_impresion')
+                .update({
+                    estado: 'pendiente',
+                    estacion_id: null,
+                    error_detalle: 'Recuperado automáticamente tras interrupción'
+                })
+                .eq('estado', 'imprimiendo')
+                .lt('creado_en', corteIso)
+                .select('id');
+
+            if (error) {
+                console.warn('[DB Recuperar Atascados]', error);
+                return 0;
+            }
+            return Array.isArray(data) ? data.length : 0;
+        } catch (err) {
+            console.warn('[DB Recuperar Atascados]', err);
+            return 0;
+        }
     }
 };
 

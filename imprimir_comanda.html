@@ -303,6 +303,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js?v=1.2"></script>
     <script src="js/supabaseClient.js?v=1.2"></script>
+    <script src="js/auth.js"></script>
     <script src="js/db.js?v=1.2"></script>
 
     <script>
@@ -330,21 +331,49 @@
             return `${dia}/${mes}/${anio}<br>${hora}:${min}:${seg}`;
         }
 
+        let printJobIdActual = null;
+        let notificadoPadre = false;
+
+        function notificarPadre(type, errorMsg = null) {
+            if (!printJobIdActual || notificadoPadre) return;
+            if (window.parent && window.parent !== window) {
+                notificadoPadre = true;
+                try {
+                    const targetOrigin = (window.location.origin && window.location.origin !== 'null') ? window.location.origin : '*';
+                    window.parent.postMessage({
+                        type: type,
+                        jobId: printJobIdActual,
+                        error: errorMsg
+                    }, targetOrigin);
+                } catch (e) {}
+            }
+        }
+
         function ejecutarImpresion() {
             window.focus();
+            if (printJobIdActual) {
+                window.onafterprint = () => {
+                    notificarPadre('POS_PRINT_DONE');
+                };
+            }
             setTimeout(() => {
                 window.print();
+                if (printJobIdActual) {
+                    setTimeout(() => {
+                        notificarPadre('POS_PRINT_DONE');
+                    }, 1500);
+                }
             }, 50);
         }
 
-        function renderizarComandaDOM(data) {
+        function renderizarComandaDOM(data, conf = null) {
             // Título de la comanda (Normal o Anexo)
             const headerStars = document.getElementById('txtHeaderComanda');
             const anexoBox = document.getElementById('anexoAvisoBox');
             if (data.es_anexo) {
                 if (headerStars) headerStars.textContent = '*** COMANDA DE COCINA (ANEXO) ***';
                 if (anexoBox) {
-                    anexoBox.innerHTML = `⚡ ANEXO A CUENTA #${data.id || '--'}<br><span style="font-size: 11px; font-weight: normal;">(Preparar únicamente los ítems de este anexo)</span>`;
+                    anexoBox.innerHTML = `⚡ ANEXO A CUENTA #${escapeHtml(data.id || '--')}<br><span style="font-size: 11px; font-weight: normal;">(Preparar únicamente los ítems de este anexo)</span>`;
                     anexoBox.style.display = 'block';
                 }
             } else {
@@ -353,7 +382,7 @@
             }
 
             // Nombre del negocio
-            const empNombre = localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
+            const empNombre = data.empresa_nombre || conf?.nombre_restaurante || localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada Master';
             document.getElementById('txtRestauranteNombre').textContent = empNombre;
 
             // Destino grande enmarcado
@@ -412,7 +441,7 @@
             } else {
                 let html = '';
                 items.forEach(it => {
-                    const cant = it.cantidad || 1;
+                    const cant = Number(it.cantidad) || 1;
                     const prodNombre = it.nombre || it.productos?.nombre || 'Producto';
                     
                     let detalleHtml = '';
@@ -450,13 +479,41 @@
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const id = urlParams.get('id');
+            const jobId = urlParams.get('job_id');
             const autoPrint = urlParams.get('auto') === 'true' || urlParams.get('autoprint') === 'true';
             const isAnexo = urlParams.get('anexo') === 'true';
 
+            printJobIdActual = jobId || null;
+
             let comandaData = null;
+            let conf = null;
+
+            // Cargar configuración si no está en caché local (ej. perfil dedicado de impresión en Windows)
+            if (!localStorage.getItem('pos_empresa_nombre')) {
+                try {
+                    conf = await DB.obtenerConfiguracion();
+                    if (conf?.nombre_restaurante) {
+                        localStorage.setItem('pos_empresa_nombre', conf.nombre_restaurante);
+                    }
+                } catch (e) {}
+            }
+
+            // 0. Intento 0 (Prioritario para cola remota): Cargar snapshot exacto desde cola_impresion
+            if (jobId && typeof DB.obtenerTrabajoImpresionPorId === 'function') {
+                try {
+                    const job = await DB.obtenerTrabajoImpresionPorId(jobId);
+                    if (job && job.payload && Object.keys(job.payload).length > 0) {
+                        comandaData = { ...job.payload };
+                        if (job.es_anexo) comandaData.es_anexo = true;
+                        if (job.pedido_id && !comandaData.id) comandaData.id = job.pedido_id;
+                    }
+                } catch (e) {
+                    console.warn('[Impresión] Error obteniendo trabajo de cola:', e);
+                }
+            }
 
             // 1. Intento 1: Recuperación instantánea desde sessionStorage (0ms latencia)
-            if (id) {
+            if (!comandaData && id) {
                 try {
                     const stored = sessionStorage.getItem('comanda_imprimir_' + id);
                     if (stored) {
@@ -503,6 +560,7 @@
                         <small style="color: #64748b; font-weight: normal;">Verifica el ID o vuelve a intentarlo desde Cocina o Pedidos.</small>
                     </div>
                 `;
+                notificarPadre('POS_PRINT_ERROR', 'Comanda no encontrada');
                 return;
             }
 
@@ -511,7 +569,7 @@
             }
 
             // 3. Renderizar el DOM completo
-            renderizarComandaDOM(comandaData);
+            renderizarComandaDOM(comandaData, conf);
 
             // 4. Auto-impresión inmediata asegurando que el motor de renderizado haya pintado el DOM
             if (autoPrint && !autoImpresionEjecutada) {

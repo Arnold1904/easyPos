@@ -405,6 +405,10 @@ async function marcarComandaDespachada(pedidoId) {
 }
 
 function imprimirComandaCocina(id) {
+    if (window.PrintStation) {
+        PrintStation.enviarComandaPorPedidoId(id, false);
+        return;
+    }
     window.open(`imprimir_comanda.html?id=${id}&auto=true`, `print_comanda_${id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 

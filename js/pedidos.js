@@ -543,6 +543,10 @@ function renderModalPedidosActivos() {
 }
 
 function imprimirPrecuentaModal(pedidoId) {
+    if (window.PrintStation) {
+        PrintStation.enviarPrecuenta(pedidoId);
+        return;
+    }
     window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
@@ -692,14 +696,22 @@ function desvincularAnexoPedido(limpiarTodo = true) {
 }
 
 function imprimirPrecuentaDeAnexoActual() {
+    let targetPedidoId = null;
     if (comanda.pedidoIdAnexo) {
-        window.open(`imprimir_precuenta.html?id=${comanda.pedidoIdAnexo}&auto=true`, `precuenta_${comanda.pedidoIdAnexo}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+        targetPedidoId = comanda.pedidoIdAnexo;
     } else if (comanda.tipoPedido === 'mesa' && comanda.mesaId) {
         const mesa = mesasDisponibles.find(m => m.id === comanda.mesaId);
         if (mesa && mesa.pedido_activo_id) {
-            window.open(`imprimir_precuenta.html?id=${mesa.pedido_activo_id}&auto=true`, `precuenta_${mesa.pedido_activo_id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+            targetPedidoId = mesa.pedido_activo_id;
         }
     }
+    if (!targetPedidoId) return;
+
+    if (window.PrintStation) {
+        PrintStation.enviarPrecuenta(targetPedidoId);
+        return;
+    }
+    window.open(`imprimir_precuenta.html?id=${targetPedidoId}&auto=true`, `precuenta_${targetPedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
 // -----------------------------------------------------------------
@@ -1348,6 +1360,7 @@ async function enviarComandaACocina() {
             atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Administrador General',
             fecha_hora: new Date().toISOString(),
             notas: comanda.notas,
+            empresa_nombre: localStorage.getItem('pos_empresa_nombre') || undefined,
             items: itemsParaImprimir
         };
 
@@ -1357,9 +1370,10 @@ async function enviarComandaACocina() {
             console.warn('[Impresión] No se pudo guardar comanda en sessionStorage:', e);
         }
 
-        // Imprimir automáticamente si es pedido nuevo o si se anexaron platos nuevos a cocina
+        // Enviar automáticamente al PC principal si es pedido nuevo o anexo con platos nuevos
+        let estadoEnvioImpresion = null;
         if (!eraEdicionDeActivo || esAnexo) {
-            abrirVentanaImpresionComanda(pedidoId, esAnexo);
+            estadoEnvioImpresion = await abrirVentanaImpresionComanda(pedidoId, esAnexo, printData, { silencioso: true });
         }
 
         // Cerrar offcanvas interactivo en móviles
@@ -1372,11 +1386,17 @@ async function enviarComandaACocina() {
             ? (esAnexo ? '¡Pedido Actualizado y Platos Anexados!' : '¡Comanda Editada con Éxito!')
             : '¡Comanda Enviada a Cocina!';
 
+        const avisoEstacionHtml = (estadoEnvioImpresion && estadoEnvioImpresion.mode === 'queue')
+            ? (estadoEnvioImpresion.stationOnline
+                ? `<div class="small text-success fw-semibold mt-1"><i class="fa-solid fa-print me-1"></i>Enviada al PC principal para impresión.</div>`
+                : `<div class="small text-warning-emphasis fw-semibold mt-1"><i class="fa-solid fa-clock me-1"></i>En cola: el PC principal aparece desconectado.</div>`)
+            : '';
+
         const descExito = eraEdicionDeActivo
             ? (esAnexo
-                ? `<p class="mb-2">Se actualizaron los datos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) y se envió el anexo de platos nuevos a cocina.</p>`
+                ? `<p class="mb-2">Se actualizaron los datos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) y se envió el anexo de platos nuevos a cocina.${avisoEstacionHtml}</p>`
                 : `<p class="mb-2">Se guardaron los cambios en los platos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}).</p>`)
-            : `<p class="mb-2">La comanda para cocina de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) fue enviada a imprimir.</p>`;
+            : `<p class="mb-2">La comanda para cocina de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) fue enviada a imprimir.${avisoEstacionHtml}</p>`;
 
         Swal.fire({
             title: tituloExito,
@@ -1398,11 +1418,15 @@ async function enviarComandaACocina() {
             cancelButtonText: '<i class="fa-solid fa-rotate me-1"></i> Imprimir Cocina'
         }).then(r => {
             if (r.isConfirmed) {
-                window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+                if (window.PrintStation) {
+                    PrintStation.enviarPrecuenta(pedidoId);
+                } else {
+                    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+                }
             } else if (r.isDenied) {
                 abrirModalPedidosActivos();
             } else if (r.dismiss === Swal.DismissReason.cancel) {
-                abrirVentanaImpresionComanda(pedidoId, esAnexo);
+                abrirVentanaImpresionComanda(pedidoId, esAnexo, printData);
             }
         });
 
@@ -1420,7 +1444,14 @@ async function enviarComandaACocina() {
     }
 }
 
-function abrirVentanaImpresionComanda(pedidoId, esAnexo = false) {
+async function abrirVentanaImpresionComanda(pedidoId, esAnexo = false, printData = null, opciones = {}) {
+    if (window.PrintStation) {
+        if (printData) {
+            return await PrintStation.enviarComanda(printData, opciones);
+        }
+        return await PrintStation.enviarComandaPorPedidoId(pedidoId, esAnexo, opciones);
+    }
+
     const url = `imprimir_comanda.html?id=${pedidoId}&auto=true${esAnexo ? '&anexo=true' : ''}`;
     
     // Intento 1: Ventana emergente con dimensiones de ticket térmico
@@ -1444,6 +1475,7 @@ function abrirVentanaImpresionComanda(pedidoId, esAnexo = false) {
     } else {
         printWin.focus();
     }
+    return { success: true, mode: 'local_fallback' };
 }
 
 // -----------------------------------------------------------------

@@ -427,6 +427,10 @@ function imprimirPrecuentaDesdeModal() {
     }
 
     const pedidoId = mesaSeleccionada.pedido_activo_id;
+    if (window.PrintStation) {
+        PrintStation.enviarPrecuenta(pedidoId);
+        return;
+    }
     const url = `imprimir_precuenta.html?id=${pedidoId}&auto=true`;
     window.open(url, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
