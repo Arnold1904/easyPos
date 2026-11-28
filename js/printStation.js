@@ -505,6 +505,13 @@
             return { success: true, mode: 'local_fallback', stationOnline: true };
         }
 
+        // Si estamos en un PC y NO hay ninguna Estación de Impresión activa,
+        // imprimir localmente de inmediato como antes (sin dejar trabajos duplicados en cola).
+        if (!esDispositivoMovil() && !hayEstacionOnline() && pedidoId && !payload?.es_prueba) {
+            abrirVentanaLocalRespaldo(tipoDocumento, pedidoId, esAnexo);
+            return { success: true, mode: 'local_fallback', stationOnline: true };
+        }
+
         const u = getUsuarioActual();
         const origen = esDispositivoMovil() ? 'movil' : 'desktop';
 
@@ -568,7 +575,7 @@
             payload: printData
         });
 
-        if (res.success && !opciones.silencioso && window.posToast) {
+        if (res.success && res.mode === 'queue' && !opciones.silencioso && window.posToast) {
             if (res.stationOnline) {
                 posToast(`Comanda #${pedidoId || ''} enviada al PC principal`, 'success');
             } else {
@@ -630,7 +637,7 @@
             }
         });
 
-        if (res.success && !opciones.silencioso && window.posToast) {
+        if (res.success && res.mode === 'queue' && !opciones.silencioso && window.posToast) {
             if (res.stationOnline) {
                 posToast(`Precuenta #${pedidoId} enviada a imprimir al PC principal`, 'success');
             } else {
