@@ -768,16 +768,16 @@
                             <div class="p-3 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 mb-3">
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                     <h6 class="fw-bold mb-0 text-primary-emphasis">
-                                        <i class="fa-brands fa-windows me-1"></i> Impresión 100% Silenciosa en Windows (Sin ventana de confirmación)
+                                        <i class="fa-brands fa-windows me-1"></i> Instalador para PC Principal (Inicio Automático + Impresión Silenciosa)
                                     </h6>
                                     <button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="PrintStation.descargarLanzadorWindows()">
-                                        <i class="fa-solid fa-download me-1"></i> Descargar Lanzador (.bat)
+                                        <i class="fa-solid fa-download me-1"></i> Descargar Instalador PC (.bat)
                                     </button>
                                 </div>
                                 <ol class="small mb-2 ps-3">
                                     <li>En Windows, asegúrate de que tu impresora térmica USB sea la <strong>impresora predeterminada</strong> (con tu tamaño de papel actual).</li>
-                                    <li>Descarga y abre el archivo <strong>Iniciar_POS_Impresion_Silenciosa.bat</strong> (o usa el comando de abajo). Esto abre una ventana dedicada de Chrome con <code>--kiosk-printing</code>.</li>
-                                    <li>Inicia sesión una sola vez en esa ventana, activa el interruptor de arriba y déjala abierta (puede quedar detrás de otros programas).</li>
+                                    <li>Descarga y ejecuta <strong>una sola vez</strong> el archivo <strong>Instalar_Estacion_POS.bat</strong>. Esto instala la estación, crea un acceso directo en el Escritorio y configura Windows para que <strong>se abra automáticamente cada vez que prendas el PC</strong>.</li>
+                                    <li>Inicia sesión una sola vez en la ventana que se abre: la Estación de Impresión se activará sola y quedará lista para recibir comandas desde los celulares. <em>(Si algún día quieres quitarlo, ejecuta <code>%LOCALAPPDATA%\POS_PrintStation_App\Desinstalar_Estacion_POS.bat</code>).</em></li>
                                 </ol>
                                 <div class="input-group input-group-sm">
                                     <input type="text" class="form-control font-monospace" id="psComandoWindows" readonly>
@@ -824,7 +824,7 @@
     }
 
     function comandoWindowsSilencioso() {
-        const url = window.location.origin;
+        const url = `${window.location.origin}/?estacion_impresion=1`;
         return `start "" chrome --kiosk-printing --user-data-dir="%LOCALAPPDATA%\\POS_PrintStation" "${url}"`;
     }
 
@@ -1053,35 +1053,87 @@
     }
 
     function descargarLanzadorWindows() {
-        const posUrl = window.location.origin;
+        const posUrl = `${window.location.origin}/?estacion_impresion=1`;
         const batContent = [
             '@echo off',
             'setlocal',
+            'title Instalador Estacion de Impresion POS',
+            'echo ============================================================',
+            'echo   INSTALADOR - ESTACION DE IMPRESION SILENCIOSA POS',
+            'echo ============================================================',
+            'echo.',
             `set "POS_URL=${posUrl}"`,
+            'set "APP_DIR=%LOCALAPPDATA%\\POS_PrintStation_App"',
             'set "PROFILE_DIR=%LOCALAPPDATA%\\POS_PrintStation"',
+            'set "STARTUP_DIR=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"',
+            'set "LAUNCHER=%APP_DIR%\\Iniciar_POS_Impresion_Silenciosa.bat"',
+            'set "UNINSTALLER=%APP_DIR%\\Desinstalar_Estacion_POS.bat"',
+            'set "STARTUP_VBS=%STARTUP_DIR%\\POS_Estacion_Impresion.vbs"',
+            '',
+            'if not exist "%APP_DIR%" mkdir "%APP_DIR%"',
             'if not exist "%PROFILE_DIR%" mkdir "%PROFILE_DIR%"',
             '',
-            'set "CHROME_EXE="',
-            'if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME_EXE=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"',
-            'if "%CHROME_EXE%"=="" if exist "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME_EXE=%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe"',
-            'if "%CHROME_EXE%"=="" if exist "%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME_EXE=%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe"',
+            'echo [1/4] Creando lanzador de impresion silenciosa...',
+            'echo @echo off> "%LAUNCHER%"',
+            'echo setlocal>> "%LAUNCHER%"',
+            'echo set "POS_URL=%POS_URL%">> "%LAUNCHER%"',
+            'echo set "PROFILE_DIR=%%LOCALAPPDATA%%\\POS_PrintStation">> "%LAUNCHER%"',
+            'echo if not exist "%%PROFILE_DIR%%" mkdir "%%PROFILE_DIR%%">> "%LAUNCHER%"',
+            'echo set "CHROME_EXE=">> "%LAUNCHER%"',
+            'echo if exist "%%ProgramFiles%%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME_EXE=%%ProgramFiles%%\\Google\\Chrome\\Application\\chrome.exe">> "%LAUNCHER%"',
+            'echo if "%%CHROME_EXE%%"=="" if exist "%%ProgramFiles(x86)%%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME_EXE=%%ProgramFiles(x86)%%\\Google\\Chrome\\Application\\chrome.exe">> "%LAUNCHER%"',
+            'echo if "%%CHROME_EXE%%"=="" if exist "%%LOCALAPPDATA%%\\Google\\Chrome\\Application\\chrome.exe" set "CHROME_EXE=%%LOCALAPPDATA%%\\Google\\Chrome\\Application\\chrome.exe">> "%LAUNCHER%"',
+            'echo if not "%%CHROME_EXE%%"=="" start "" "%%CHROME_EXE%%" --kiosk-printing --user-data-dir="%%PROFILE_DIR%%" --no-first-run --new-window "%%POS_URL%%" ^& exit /b 0>> "%LAUNCHER%"',
+            'echo set "EDGE_EXE=">> "%LAUNCHER%"',
+            'echo if exist "%%ProgramFiles(x86)%%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%%ProgramFiles(x86)%%\\Microsoft\\Edge\\Application\\msedge.exe">> "%LAUNCHER%"',
+            'echo if "%%EDGE_EXE%%"=="" if exist "%%ProgramFiles%%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%%ProgramFiles%%\\Microsoft\\Edge\\Application\\msedge.exe">> "%LAUNCHER%"',
+            'echo if not "%%EDGE_EXE%%"=="" start "" "%%EDGE_EXE%%" --kiosk-printing --user-data-dir="%%PROFILE_DIR%%" --no-first-run --new-window "%%POS_URL%%" ^& exit /b 0>> "%LAUNCHER%"',
+            'echo echo No se encontro Google Chrome ni Microsoft Edge instalado.>> "%LAUNCHER%"',
+            'echo pause>> "%LAUNCHER%"',
             '',
-            'if not "%CHROME_EXE%"=="" (',
-            '    start "" "%CHROME_EXE%" --kiosk-printing --user-data-dir="%PROFILE_DIR%" --no-first-run --new-window "%POS_URL%"',
-            '    exit /b 0',
-            ')',
+            'echo [2/4] Configurando inicio automatico al encender Windows...',
+            'echo Set WshShell = CreateObject("WScript.Shell")> "%STARTUP_VBS%"',
+            'echo WshShell.Run """%LAUNCHER%""", 0, False>> "%STARTUP_VBS%"',
             '',
-            'set "EDGE_EXE="',
-            'if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"',
-            'if "%EDGE_EXE%"=="" if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"',
+            'echo [3/4] Creando acceso directo en el Escritorio...',
+            'set "MK_SHORTCUT=%TEMP%\\pos_mk_shortcut.vbs"',
+            'echo Set WshShell = CreateObject("WScript.Shell")> "%MK_SHORTCUT%"',
+            'echo DesktopPath = WshShell.SpecialFolders("Desktop")>> "%MK_SHORTCUT%"',
+            'echo Set Link = WshShell.CreateShortcut(DesktopPath ^& "\\Estacion POS Impresion.lnk")>> "%MK_SHORTCUT%"',
+            'echo Link.TargetPath = "wscript.exe">> "%MK_SHORTCUT%"',
+            'echo Link.Arguments = """%STARTUP_VBS%""">> "%MK_SHORTCUT%"',
+            'echo Link.Description = "Abrir Estacion de Impresion Silenciosa POS">> "%MK_SHORTCUT%"',
+            'echo Link.Save>> "%MK_SHORTCUT%"',
+            'cscript //nologo "%MK_SHORTCUT%" >nul 2>&1',
+            'del /f /q "%MK_SHORTCUT%" >nul 2>&1',
             '',
-            'if not "%EDGE_EXE%"=="" (',
-            '    start "" "%EDGE_EXE%" --kiosk-printing --user-data-dir="%PROFILE_DIR%" --no-first-run --new-window "%POS_URL%"',
-            '    exit /b 0',
-            ')',
+            'echo [4/4] Creando desinstalador en %APP_DIR%...',
+            'echo @echo off> "%UNINSTALLER%"',
+            'echo setlocal>> "%UNINSTALLER%"',
+            'echo echo Eliminando inicio automatico de Estacion POS...>> "%UNINSTALLER%"',
+            'echo if exist "%STARTUP_VBS%" del /f /q "%STARTUP_VBS%">> "%UNINSTALLER%"',
+            'echo set "RM_VBS=%%TEMP%%\\pos_rm_shortcut.vbs">> "%UNINSTALLER%"',
+            'echo echo Set WshShell = CreateObject("WScript.Shell")^> "%%RM_VBS%%">> "%UNINSTALLER%"',
+            'echo echo Set fso = CreateObject("Scripting.FileSystemObject")^>^> "%%RM_VBS%%">> "%UNINSTALLER%"',
+            'echo echo p = WshShell.SpecialFolders("Desktop") ^^^& "\\Estacion POS Impresion.lnk"^>^> "%%RM_VBS%%">> "%UNINSTALLER%"',
+            'echo echo If fso.FileExists(p) Then fso.DeleteFile(p)^>^> "%%RM_VBS%%">> "%UNINSTALLER%"',
+            'echo cscript //nologo "%%RM_VBS%%" ^>nul 2^>^&1>> "%UNINSTALLER%"',
+            'echo del /f /q "%%RM_VBS%%" ^>nul 2^>^&1>> "%UNINSTALLER%"',
+            'echo echo Listo. El inicio automatico fue desactivado.>> "%UNINSTALLER%"',
+            'echo pause>> "%UNINSTALLER%"',
             '',
-            'echo No se encontro Google Chrome ni Microsoft Edge instalado.',
-            'pause',
+            'echo.',
+            'echo ============================================================',
+            'echo   INSTALACION COMPLETADA CON EXITO',
+            'echo ============================================================',
+            'echo - Inicio automatico con Windows: ACTIVADO',
+            'echo - Acceso directo en Escritorio: Estacion POS Impresion',
+            'echo - Desinstalador: %UNINSTALLER%',
+            'echo.',
+            'echo Abriendo Estacion de Impresion POS ahora...',
+            'wscript.exe "%STARTUP_VBS%"',
+            'timeout /t 4 /nobreak >nul',
+            'exit /b 0',
             ''
         ].join('\r\n');
 
@@ -1089,7 +1141,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'Iniciar_POS_Impresion_Silenciosa.bat';
+        a.download = 'Instalar_Estacion_POS.bat';
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1105,6 +1157,16 @@
             return;
         }
         state.initialized = true;
+
+        try {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('estacion_impresion') === '1' && !esDispositivoMovil()) {
+                localStorage.setItem(STORAGE_KEY_ENABLED, 'true');
+                params.delete('estacion_impresion');
+                const cleanUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '') + window.location.hash;
+                window.history.replaceState({}, '', cleanUrl);
+            }
+        } catch (e) {}
 
         window.addEventListener('message', manejarMensajeIframe);
         window.addEventListener('beforeunload', liberarLiderazgo);
