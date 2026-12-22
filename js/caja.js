@@ -9,6 +9,12 @@ let pedidosPorCobrar = [];
 let pedidoCobroActual = null;
 let filtroActual = 'todos';
 let textoBusqueda = '';
+let procesandoPago = false;
+let procesandoTurno = false;
+
+function puedeGestionarTurnoCaja() {
+    return Auth.esAdmin() || Auth.esCajero();
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.protegerVista(['admin', 'cajero', 'mesero'])) return;
@@ -20,13 +26,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     await cargarEstadoCaja();
     await cargarPedidosPendientes();
 
-    // Suscripción Realtime para actualizar pedidos de cobro y cambios de turno
+    // Suscripción Realtime para actualizar pedidos de cobro, turnos y gastos
     subscribeRealtime('caja_pedidos', 'pedidos', () => {
         cargarPedidosPendientes(false);
         cargarEstadoCaja();
     });
 
     subscribeRealtime('caja_turnos', 'turnos_caja', () => {
+        cargarEstadoCaja();
+    });
+
+    subscribeRealtime('caja_gastos', 'gastos_caja', () => {
         cargarEstadoCaja();
     });
 });
@@ -41,6 +51,9 @@ async function cargarEstadoCaja() {
     const badgeTurno = document.getElementById('badgeEstadoTurnoCaja');
     const headerActions = document.getElementById('cajaHeaderActions');
     const banner = document.getElementById('bannerEstadoTurno');
+    const resumenBar = document.getElementById('resumenTurnoBar');
+    const puedeTurno = puedeGestionarTurnoCaja();
+
     if (banner) banner.innerHTML = '';
 
     if (turnoActivo) {
@@ -50,7 +63,7 @@ async function cargarEstadoCaja() {
         }
 
         if (headerActions) {
-            headerActions.innerHTML = `
+            const botonesTurno = puedeTurno ? `
                 <button type="button" class="btn btn-outline-danger btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="abrirModalGasto()">
                     <i class="fa-solid fa-minus-circle"></i>
                     <span>+ Gasto</span>
@@ -59,28 +72,84 @@ async function cargarEstadoCaja() {
                     <i class="fa-solid fa-lock"></i>
                     <span>Cerrar Turno</span>
                 </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="cargarPedidosPendientes()">
+                <a href="turnos.html" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Turnos</span>
+                </a>
+            ` : '';
+
+            headerActions.innerHTML = `
+                ${botonesTurno}
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="cargarPedidosPendientes(); cargarEstadoCaja();">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Actualizar</span>
                 </button>
             `;
         }
+
+        // Mostrar barra de resumen en vivo (Arqueo Asistido)
+        if (resumenBar && resumenCaja) {
+            resumenBar.classList.remove('d-none');
+            const elBase = document.getElementById('kpiTurnoBase');
+            const elEf = document.getElementById('kpiTurnoEfectivo');
+            const elGas = document.getElementById('kpiTurnoGastos');
+            const elEsp = document.getElementById('kpiTurnoEsperado');
+            const elDig = document.getElementById('kpiTurnoDigital');
+            const elDigDet = document.getElementById('kpiTurnoDigitalDetalle');
+            const elTot = document.getElementById('kpiTurnoTotalVentas');
+            const elCant = document.getElementById('kpiTurnoCantPedidos');
+
+            const digital = DB.roundMoney((resumenCaja.ventasTar || 0) + (resumenCaja.ventasTrf || 0));
+            const cantGastos = (resumenCaja.gastos || []).length;
+
+            if (elBase) elBase.textContent = `${MONEDA} ${numberFormat(resumenCaja.montoBase)}`;
+            if (elEf) elEf.textContent = `${MONEDA} ${numberFormat(resumenCaja.ventasEf)}`;
+            if (elGas) elGas.textContent = `${MONEDA} ${numberFormat(resumenCaja.gastosTotal)}${cantGastos > 0 ? ` (${cantGastos})` : ''}`;
+            if (elEsp) elEsp.textContent = `${MONEDA} ${numberFormat(resumenCaja.efectivoEnCaja)}`;
+            if (elDig) elDig.textContent = `${MONEDA} ${numberFormat(digital)}`;
+            if (elDigDet) elDigDet.textContent = `Tar: ${MONEDA}${numberFormat(resumenCaja.ventasTar)} | QR: ${MONEDA}${numberFormat(resumenCaja.ventasTrf)}`;
+            if (elTot) elTot.textContent = `${MONEDA} ${numberFormat(resumenCaja.ventasTotal)}`;
+            if (elCant) elCant.textContent = `${resumenCaja.cantidadPedidos || 0} ${(resumenCaja.cantidadPedidos || 0) === 1 ? 'cobro' : 'cobros'}`;
+        }
     } else {
+        if (resumenBar) resumenBar.classList.add('d-none');
+
         if (badgeTurno) {
             badgeTurno.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning fw-bold px-2.5 py-1.5';
             badgeTurno.innerHTML = `<i class="fa-solid fa-lock me-1"></i> Caja Cerrada`;
         }
 
         if (headerActions) {
-            headerActions.innerHTML = `
+            const btnAbrir = puedeTurno ? `
                 <button type="button" class="btn btn-pos-primary btn-sm px-3.5 py-1.5 rounded-3 fw-bold shadow-xs d-flex align-items-center gap-1.5" onclick="abrirModalApertura()">
                     <i class="fa-solid fa-key"></i>
                     <span>Abrir Turno</span>
                 </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="cargarPedidosPendientes()">
+                <a href="turnos.html" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Turnos</span>
+                </a>
+            ` : '';
+
+            headerActions.innerHTML = `
+                ${btnAbrir}
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5" onclick="cargarPedidosPendientes(); cargarEstadoCaja();">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Actualizar</span>
                 </button>
+            `;
+        }
+
+        if (banner) {
+            banner.innerHTML = `
+                <div class="alert alert-warning border-warning d-flex align-items-center justify-content-between gap-2 py-2.5 px-3 rounded-4 mb-0">
+                    <div class="small fw-semibold">
+                        <i class="fa-solid fa-triangle-exclamation me-2"></i>
+                        ${puedeTurno
+                            ? 'La caja se encuentra cerrada. Debes abrir un turno para poder registrar cobros.'
+                            : 'La caja se encuentra cerrada. Solicita a un Administrador o Cajero que abra el turno para registrar cobros.'}
+                    </div>
+                </div>
             `;
         }
     }
@@ -147,6 +216,10 @@ async function cargarPedidosPendientes(showLoading = true) {
         } else if (pedidosPorCobrar.length > 0) {
             seleccionarPedidoParaCobro(pedidosPorCobrar[0].id, false);
         } else {
+            if (window.PrintStation && typeof window.PrintStation.limpiarUltimoAnexo === 'function') {
+                window.PrintStation.limpiarUltimoAnexo(cobroId);
+            }
+
             limpiarPanelCobro();
         }
     } else if (pedidosPorCobrar.length > 0) {
@@ -395,12 +468,23 @@ function limpiarPanelCobro() {
 
 function imprimirPrecuentaDesdePanel() {
     if (pedidoCobroActual) {
-        if (window.PrintStation) {
-            PrintStation.enviarPrecuenta(pedidoCobroActual.id);
-            return;
-        }
-        window.open(`imprimir_precuenta.html?id=${pedidoCobroActual.id}&auto=true`, `precuenta_${pedidoCobroActual.id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+        UI.imprimirPrecuentaPedido(pedidoCobroActual.id);
     }
+}
+
+function reimprimirComandaDesdePanel() {
+    if (pedidoCobroActual) {
+        UI.reimprimirComandaInteractiva(pedidoCobroActual.id);
+    }
+}
+
+async function cancelarPedidoDesdePanel() {
+    if (!pedidoCobroActual) return;
+    await UI.confirmarYCancelarPedido(pedidoCobroActual, async () => {
+        limpiarPanelCobro();
+        await cargarPedidosPendientes(false);
+        await cargarEstadoCaja();
+    });
 }
 
 // -----------------------------------------------------------------
@@ -493,13 +577,25 @@ function calcularBalanceMultipago() {
     const trf = parseFloat(document.getElementById('pagoTransferenciaInput')?.value || 0);
     const tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
 
-    const totalAsignado = ef + trf + tar;
-    const diferencia = total - totalAsignado;
-
     const lblTexto = document.getElementById('lblTextoEstadoMixto');
     const lblFaltante = document.getElementById('lblFaltanteMixto');
     const secBalance = document.getElementById('secBalanceMixto');
     const btn = document.getElementById('btnConfirmarCobro');
+
+    // Bloquear montos negativos o inválidos
+    if (ef < 0 || trf < 0 || tar < 0 || !Number.isFinite(ef) || !Number.isFinite(trf) || !Number.isFinite(tar)) {
+        if (lblTexto) lblTexto.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Valores inválidos:';
+        if (lblFaltante) {
+            lblFaltante.textContent = 'No se permiten negativos';
+            lblFaltante.className = 'fs-6 fw-bold text-danger';
+        }
+        if (secBalance) secBalance.className = 'p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex justify-content-between align-items-center';
+        if (btn) btn.disabled = true;
+        return;
+    }
+
+    const totalAsignado = DB.roundMoney(ef + trf + tar);
+    const diferencia = DB.roundMoney(total - totalAsignado);
 
     if (Math.abs(diferencia) < 0.01 && totalAsignado > 0) {
         // Cubierto 100%
@@ -535,6 +631,8 @@ function calcularBalanceMultipago() {
 // 5. PROCESAR COBRO Y LIBERAR MESA
 // -----------------------------------------------------------------
 async function procesarPagoPedido() {
+    if (procesandoPago) return;
+
     if (!turnoActivo) {
         posAlert('Debes abrir un turno de caja antes de registrar cobros');
         return;
@@ -546,7 +644,7 @@ async function procesarPagoPedido() {
     }
 
     const cobroId = pedidoCobroActual.id;
-    const cobroTotal = parseFloat(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || pedidoCobroActual.total || 0);
+    const cobroTotal = DB.roundMoney(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || pedidoCobroActual.total || 0);
 
     let ef = 0;
     let tar = 0;
@@ -554,6 +652,11 @@ async function procesarPagoPedido() {
     let metodo = metodoCobroActivo;
 
     if (metodoCobroActivo === 'efectivo') {
+        const valorRecibido = parseFloat(document.getElementById('efectivoRecibidoSimpleInput')?.value || 0);
+        if (!Number.isFinite(valorRecibido) || valorRecibido < cobroTotal) {
+            posAlert('El dinero recibido en efectivo es menor al total a cobrar.');
+            return;
+        }
         ef = cobroTotal;
     } else if (metodoCobroActivo === 'tarjeta') {
         tar = cobroTotal;
@@ -561,9 +664,18 @@ async function procesarPagoPedido() {
         trf = cobroTotal;
     } else {
         // Mixto / Multipago
-        ef = parseFloat(document.getElementById('pagoEfectivoInput')?.value || 0);
-        tar = parseFloat(document.getElementById('pagoTarjetaInput')?.value || 0);
-        trf = parseFloat(document.getElementById('pagoTransferenciaInput')?.value || 0);
+        ef = DB.roundMoney(document.getElementById('pagoEfectivoInput')?.value || 0);
+        tar = DB.roundMoney(document.getElementById('pagoTarjetaInput')?.value || 0);
+        trf = DB.roundMoney(document.getElementById('pagoTransferenciaInput')?.value || 0);
+
+        if (ef < 0 || tar < 0 || trf < 0) {
+            posAlert('Los montos del pago mixto no pueden ser negativos.');
+            return;
+        }
+        if (Math.abs(DB.roundMoney(ef + tar + trf) - cobroTotal) >= 0.01) {
+            posAlert('La suma del pago mixto debe coincidir exactamente con el total a cobrar.');
+            return;
+        }
 
         if (tar > 0 && ef === 0 && trf === 0) metodo = 'tarjeta';
         else if (trf > 0 && ef === 0 && tar === 0) metodo = 'transferencia';
@@ -578,61 +690,93 @@ async function procesarPagoPedido() {
         pago_transferencia: trf
     };
 
-    const res = await DB.registrarPagoPedido(cobroId, payload);
-    if (res.success) {
-        // Guardar datos en sessionStorage para impresión térmica instantánea (0ms)
-        const reciboData = {
-            id: cobroId,
-            tipo_pedido: pedidoCobroActual.tipo_pedido,
-            mesa_numero: pedidoCobroActual.mesa_numero || pedidoCobroActual.mesas?.numero || null,
-            cliente_nombre: pedidoCobroActual.cliente_nombre,
-            telefono_cliente: pedidoCobroActual.telefono_cliente,
-            direccion_entrega: pedidoCobroActual.direccion_entrega,
-            atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Cajero',
-            fecha_hora: new Date().toISOString(),
-            total: cobroTotal,
-            subtotal: pedidoCobroActual.subtotal || cobroTotal,
-            metodo_pago: metodo,
-            pago_efectivo: ef,
-            pago_tarjeta: tar,
-            pago_transferencia: trf,
-            items: (pedidoCobroActual.pedido_detalles || []).map(d => ({
-                cantidad: d.cantidad,
-                nombre: d.productos?.nombre || d.nombre || 'Producto',
-                precio_unitario: d.precio_unitario || d.productos?.precio || 0,
-                subtotal: d.subtotal || (d.cantidad * (d.precio_unitario || d.productos?.precio || 0)),
-                sabores: d.sabores || '',
-                notas: d.notas || ''
-            }))
-        };
+    const btn = document.getElementById('btnConfirmarCobro');
+    const htmlOriginalBtn = btn ? btn.innerHTML : '';
+    procesandoPago = true;
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Procesando cobro...';
+    }
 
-        try {
-            sessionStorage.setItem('recibo_pago_' + cobroId, JSON.stringify(reciboData));
-        } catch (e) {
-            console.warn('[Recibo] Error guardando en sessionStorage:', e);
-        }
+    try {
+        const res = await DB.registrarPagoPedido(cobroId, payload);
+        if (res.success) {
+            // Guardar datos en sessionStorage para impresión térmica instantánea (0ms)
+            const reciboData = {
+                id: cobroId,
+                tipo_pedido: pedidoCobroActual.tipo_pedido,
+                mesa_numero: pedidoCobroActual.mesa_numero || pedidoCobroActual.mesas?.numero || null,
+                cliente_nombre: pedidoCobroActual.cliente_nombre,
+                telefono_cliente: pedidoCobroActual.telefono_cliente,
+                direccion_entrega: pedidoCobroActual.direccion_entrega,
+                atendido_por: Auth.obtenerUsuarioActual()?.nombre || 'Cajero',
+                fecha_hora: new Date().toISOString(),
+                total: cobroTotal,
+                subtotal: pedidoCobroActual.subtotal || cobroTotal,
+                metodo_pago: metodo,
+                pago_efectivo: ef,
+                pago_tarjeta: tar,
+                pago_transferencia: trf,
+                items: (pedidoCobroActual.pedido_detalles || []).map(d => ({
+                    cantidad: d.cantidad,
+                    nombre: d.productos?.nombre || d.nombre || 'Producto',
+                    precio_unitario: d.precio_unitario || d.productos?.precio || 0,
+                    subtotal: d.subtotal || (d.cantidad * (d.precio_unitario || d.productos?.precio || 0)),
+                    sabores: d.sabores || '',
+                    notas: d.notas || ''
+                }))
+            };
 
-        limpiarPanelCobro();
-
-        Swal.fire({
-            title: '¡Cobro Exitoso!',
-            html: `Pedido #${cobroId} saldado exitosamente.<br><b>Total Cobrado: ${MONEDA} ${numberFormat(cobroTotal)}</b>`,
-            icon: 'success',
-            showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Recibo',
-            cancelButtonText: 'Cerrar'
-        }).then(r => {
-            if (r.isConfirmed) {
-                window.open(`recibo.html?id=${cobroId}&auto=true`, `recibo_${cobroId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+            try {
+                sessionStorage.setItem('recibo_pago_' + cobroId, JSON.stringify(reciboData));
+            } catch (e) {
+                console.warn('[Recibo] Error guardando en sessionStorage:', e);
             }
-        });
 
-        await cargarPedidosPendientes(false);
-        await cargarEstadoCaja();
-    } else {
-        posAlert(res.error || 'Error al procesar el pago');
+            if (window.PrintStation && typeof window.PrintStation.limpiarUltimoAnexo === 'function') {
+                window.PrintStation.limpiarUltimoAnexo(cobroId);
+            }
+
+            limpiarPanelCobro();
+
+            Swal.fire({
+                title: '¡Cobro Exitoso!',
+                html: `Pedido #${cobroId} saldado exitosamente.<br><b>Total Cobrado: ${MONEDA} ${numberFormat(cobroTotal)}</b>`,
+                icon: 'success',
+                showCancelButton: true,
+                confirmButtonColor: '#10b981',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Recibo',
+                cancelButtonText: 'Cerrar'
+            }).then(r => {
+                if (r.isConfirmed) {
+                    window.open(`recibo.html?id=${cobroId}&auto=true`, `recibo_${cobroId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+                }
+            });
+
+            await cargarPedidosPendientes(false);
+            await cargarEstadoCaja();
+        } else {
+            posAlert(res.error || 'Error al procesar el pago', res.code === 'TOTAL_MISMATCH' ? 'warning' : 'error');
+            if (res.code === 'TOTAL_MISMATCH') {
+                await cargarPedidosPendientes(false);
+                seleccionarPedidoParaCobro(cobroId, false);
+            } else {
+                await cargarEstadoCaja();
+            }
+        }
+    } finally {
+        procesandoPago = false;
+        if (btn) {
+            btn.innerHTML = htmlOriginalBtn;
+            if (metodoCobroActivo === 'efectivo') {
+                calcularCambioEfectivoSimple();
+            } else if (metodoCobroActivo === 'mixto') {
+                calcularBalanceMultipago();
+            } else {
+                btn.disabled = false;
+            }
+        }
     }
 }
 
@@ -640,78 +784,319 @@ async function procesarPagoPedido() {
 // 6. MODALES APERTURA, CIERRE Y GASTOS
 // -----------------------------------------------------------------
 function abrirModalApertura() {
+    if (!puedeGestionarTurnoCaja()) {
+        posAlert('Solo Administradores o Cajeros pueden abrir un turno de caja.', 'warning');
+        return;
+    }
     document.getElementById('montoInicialInput').value = '50000';
-    new bootstrap.Modal(document.getElementById('modalAbrirCaja')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAbrirCaja')).show();
 }
 
 async function confirmarAperturaCaja() {
-    const monto = parseFloat(document.getElementById('montoInicialInput').value || 0);
-    const res = await DB.abrirTurno(monto, Auth.obtenerUsuarioActual()?.id);
-    if (res.success) {
-        posToast('¡Turno de caja abierto exitosamente!', 'success');
-        bootstrap.Modal.getInstance(document.getElementById('modalAbrirCaja'))?.hide();
-        await cargarEstadoCaja();
-        await cargarPedidosPendientes(false);
-    } else {
-        posAlert(res.error || 'Error al abrir caja');
+    if (procesandoTurno) return;
+    if (!puedeGestionarTurnoCaja()) {
+        posAlert('No tienes permisos para abrir un turno de caja.', 'warning');
+        return;
+    }
+
+    const rawVal = document.getElementById('montoInicialInput')?.value?.trim();
+    if (rawVal === '' || rawVal === undefined) {
+        posAlert('Ingresa el monto base inicial (puede ser 0).');
+        return;
+    }
+
+    const monto = parseFloat(rawVal);
+    if (!Number.isFinite(monto) || monto < 0) {
+        posAlert('El monto base inicial debe ser un número mayor o igual a 0.');
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmarApertura');
+    procesandoTurno = true;
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await DB.abrirTurno(monto, Auth.obtenerUsuarioActual()?.id);
+        if (res.success) {
+            posToast('¡Turno de caja abierto exitosamente!', 'success');
+            bootstrap.Modal.getInstance(document.getElementById('modalAbrirCaja'))?.hide();
+            await cargarEstadoCaja();
+            await cargarPedidosPendientes(false);
+        } else {
+            posAlert(res.error || 'Error al abrir caja');
+        }
+    } finally {
+        procesandoTurno = false;
+        if (btn) btn.disabled = false;
     }
 }
 
 function abrirModalGasto() {
+    if (!puedeGestionarTurnoCaja()) {
+        posAlert('Solo Administradores o Cajeros pueden registrar gastos de caja.', 'warning');
+        return;
+    }
+    if (!turnoActivo) {
+        posAlert('No hay un turno de caja abierto.');
+        return;
+    }
     document.getElementById('gastoMontoInput').value = '';
     document.getElementById('gastoDescInput').value = '';
-    new bootstrap.Modal(document.getElementById('modalRegistrarGasto')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRegistrarGasto')).show();
 }
 
 async function confirmarGastoCaja() {
-    if (!turnoActivo) return;
-    const monto = parseFloat(document.getElementById('gastoMontoInput').value || 0);
-    const desc = document.getElementById('gastoDescInput').value.trim();
-
-    if (monto <= 0 || !desc) {
-        posAlert('Monto y descripción obligatorios');
+    if (procesandoTurno || !turnoActivo) return;
+    if (!puedeGestionarTurnoCaja()) {
+        posAlert('No tienes permisos para registrar gastos de caja.', 'warning');
         return;
     }
 
-    const res = await DB.registrarGasto(monto, desc, turnoActivo.id);
-    if (res.success) {
-        posToast('Gasto registrado con éxito', 'success');
-        bootstrap.Modal.getInstance(document.getElementById('modalRegistrarGasto'))?.hide();
-        await cargarEstadoCaja();
-    } else {
-        posAlert(res.error || 'Error al registrar gasto');
+    const monto = parseFloat(document.getElementById('gastoMontoInput').value || 0);
+    const desc = document.getElementById('gastoDescInput').value.trim();
+
+    if (!Number.isFinite(monto) || monto <= 0 || !desc) {
+        posAlert('Monto mayor a 0 y descripción son obligatorios.');
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmarGasto');
+    procesandoTurno = true;
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await DB.registrarGasto(monto, desc, turnoActivo.id);
+        if (res.success) {
+            posToast('Gasto registrado con éxito', 'success');
+            bootstrap.Modal.getInstance(document.getElementById('modalRegistrarGasto'))?.hide();
+            await cargarEstadoCaja();
+        } else {
+            posAlert(res.error || 'Error al registrar gasto');
+        }
+    } finally {
+        procesandoTurno = false;
+        if (btn) btn.disabled = false;
     }
 }
 
-function abrirModalCierreCaja() {
+async function abrirModalListaGastos() {
+    if (!turnoActivo) return;
+    await cargarEstadoCaja();
+
+    const body = document.getElementById('listaGastosTurnoBody');
+    const lblTot = document.getElementById('lblTotalGastosModal');
+    const gastos = resumenCaja?.gastos || [];
+
+    if (lblTot) lblTot.textContent = `${MONEDA} ${numberFormat(resumenCaja?.gastosTotal || 0)}`;
+
+    if (body) {
+        if (gastos.length === 0) {
+            body.innerHTML = '<p class="text-muted text-center py-4 mb-0"><i class="fa-regular fa-face-smile me-1"></i> No hay gastos registrados en este turno.</p>';
+        } else {
+            let html = '<div class="list-group list-group-flush">';
+            gastos.forEach(g => {
+                const fechaGasto = g.creado_en || g.fecha || g.fecha_hora || g.created_at;
+                const hora = fechaGasto
+                    ? new Date(fechaGasto).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
+                    : '--:--';
+                html += `
+                    <div class="list-group-item px-1 py-2 d-flex justify-content-between align-items-center gap-2">
+                        <div>
+                            <div class="fw-semibold text-dark small">${escapeHtml(g.descripcion || 'Gasto menor')}</div>
+                            <small class="text-muted" style="font-size: 0.72rem;"><i class="fa-regular fa-clock me-1"></i>${hora}</small>
+                        </div>
+                        <span class="badge bg-danger-subtle text-danger fw-bold fs-6">-${MONEDA} ${numberFormat(g.monto)}</span>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            body.innerHTML = html;
+        }
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalListaGastos')).show();
+}
+
+async function abrirModalCierreCaja() {
+    if (!puedeGestionarTurnoCaja()) {
+        posAlert('Solo Administradores o Cajeros pueden cerrar el turno de caja.', 'warning');
+        return;
+    }
+    if (!turnoActivo) {
+        posAlert('No hay un turno de caja abierto.');
+        return;
+    }
+
+    // Refrescar resumen y cuentas abiertas antes de mostrar el modal de arqueo
+    await cargarEstadoCaja();
+    pedidosPorCobrar = await DB.obtenerPedidosActivos();
+
+    if (!turnoActivo || !resumenCaja) {
+        posAlert('El turno de caja ya no se encuentra abierto.');
+        return;
+    }
+
     document.getElementById('montoDeclaradoInput').value = '';
-    new bootstrap.Modal(document.getElementById('modalCerrarCaja')).show();
+    document.getElementById('previewDiferenciaCierre')?.classList.add('d-none');
+
+    // Poblar resumen de Arqueo Asistido en el modal
+    const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+
+    setTxt('cierreCantPedidosBadge', `${resumenCaja.cantidadPedidos || 0} ${(resumenCaja.cantidadPedidos || 0) === 1 ? 'cobro' : 'cobros'}`);
+    setTxt('cierreResumenBase', `${MONEDA} ${numberFormat(resumenCaja.montoBase)}`);
+    setTxt('cierreResumenEf', `${MONEDA} ${numberFormat(resumenCaja.ventasEf)}`);
+    setTxt('cierreResumenGastos', `${MONEDA} ${numberFormat(resumenCaja.gastosTotal)}`);
+    setTxt('cierreResumenEsperado', `${MONEDA} ${numberFormat(resumenCaja.efectivoEnCaja)}`);
+    setTxt('cierreResumenTar', `${MONEDA} ${numberFormat(resumenCaja.ventasTar)}`);
+    setTxt('cierreResumenTrf', `${MONEDA} ${numberFormat(resumenCaja.ventasTrf)}`);
+    setTxt('cierreResumenTotalVentas', `${MONEDA} ${numberFormat(resumenCaja.ventasTotal)}`);
+
+    // Advertencia si hay cuentas/mesas abiertas sin cobrar
+    const alertaAbiertas = document.getElementById('alertaCuentasAbiertasCierre');
+    if (alertaAbiertas) {
+        if (pedidosPorCobrar.length > 0) {
+            const totalAbiertas = pedidosPorCobrar.reduce((acc, p) => acc + parseFloat(p.total || 0), 0);
+            alertaAbiertas.innerHTML = `
+                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                <strong>Atención:</strong> Hay <b>${pedidosPorCobrar.length}</b> cuenta(s) activa(s) sin cobrar por un total de <b>${MONEDA} ${numberFormat(totalAbiertas)}</b>.
+                Si cierras ahora, esos pedidos quedarán pendientes para el próximo turno.
+            `;
+            alertaAbiertas.classList.remove('d-none');
+        } else {
+            alertaAbiertas.classList.add('d-none');
+        }
+    }
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCerrarCaja')).show();
+}
+
+function actualizarPrevisualizacionCierre() {
+    const input = document.getElementById('montoDeclaradoInput');
+    const box = document.getElementById('previewDiferenciaCierre');
+    const lbl = document.getElementById('lblPreviewDiferenciaCierre');
+    if (!input || !box || !lbl || !resumenCaja) return;
+
+    const raw = input.value.trim();
+    if (raw === '') {
+        box.classList.add('d-none');
+        return;
+    }
+
+    const decl = parseFloat(raw);
+    if (!Number.isFinite(decl) || decl < 0) {
+        box.classList.remove('d-none');
+        box.className = 'p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex justify-content-between align-items-center small';
+        lbl.textContent = 'Valor inválido';
+        lbl.className = 'fw-bold text-danger';
+        return;
+    }
+
+    const dif = DB.roundMoney(decl - (resumenCaja.efectivoEnCaja || 0));
+    box.classList.remove('d-none');
+
+    if (Math.abs(dif) < 0.01) {
+        box.className = 'p-2.5 rounded-3 bg-success bg-opacity-10 border border-success d-flex justify-content-between align-items-center small';
+        lbl.textContent = 'Cuadre exacto ($ 0)';
+        lbl.className = 'fw-bold text-success';
+    } else if (dif > 0) {
+        box.className = 'p-2.5 rounded-3 bg-success bg-opacity-10 border border-success d-flex justify-content-between align-items-center small';
+        lbl.textContent = `Sobrante: +${MONEDA} ${numberFormat(dif)}`;
+        lbl.className = 'fw-bold text-success';
+    } else {
+        box.className = 'p-2.5 rounded-3 bg-danger bg-opacity-10 border border-danger d-flex justify-content-between align-items-center small';
+        lbl.textContent = `Faltante: -${MONEDA} ${numberFormat(Math.abs(dif))}`;
+        lbl.className = 'fw-bold text-danger';
+    }
 }
 
 async function confirmarCierreCaja() {
-    if (!turnoActivo) return;
-    const decl = parseFloat(document.getElementById('montoDeclaradoInput').value || 0);
+    if (procesandoTurno || !turnoActivo) return;
+    if (!puedeGestionarTurnoCaja()) {
+        posAlert('No tienes permisos para cerrar el turno de caja.', 'warning');
+        return;
+    }
 
-    const res = await DB.cerrarTurno(turnoActivo.id, decl);
-    if (res.success) {
-        bootstrap.Modal.getInstance(document.getElementById('modalCerrarCaja'))?.hide();
+    const rawVal = document.getElementById('montoDeclaradoInput')?.value?.trim();
+    if (rawVal === '' || rawVal === undefined) {
+        posAlert('Debes ingresar el efectivo total contado en la gaveta (ingresa 0 si está vacía).');
+        return;
+    }
 
-        let msjDif = (res.diferencia === 0) 
-            ? '<span class="text-success fw-bold">Cuadre exacto (Sin diferencia)</span>'
-            : (res.diferencia > 0 
-                ? `<span class="text-success fw-bold">Sobrante: +${MONEDA} ${numberFormat(res.diferencia)}</span>`
-                : `<span class="text-danger fw-bold">Faltante: ${MONEDA} ${numberFormat(res.diferencia)}</span>`);
+    const decl = parseFloat(rawVal);
+    if (!Number.isFinite(decl) || decl < 0) {
+        posAlert('El monto declarado debe ser un número válido mayor o igual a 0.');
+        return;
+    }
 
-        Swal.fire({
-            title: '¡Caja Cerrada!',
-            html: `Esperado: <b>${MONEDA} ${numberFormat(res.montoEsperado)}</b><br>Declarado: <b>${MONEDA} ${numberFormat(decl)}</b><br>${msjDif}`,
-            icon: 'info',
-            confirmButtonColor: 'var(--pos-primary)'
+    // Revalidar pedidos abiertos justo antes de cerrar
+    const cuentasAbiertas = await DB.obtenerPedidosActivos();
+    if (cuentasAbiertas.length > 0) {
+        const totalAbiertas = cuentasAbiertas.reduce((acc, p) => acc + parseFloat(p.total || 0), 0);
+        const confirmacion = await Swal.fire({
+            title: '¿Cerrar turno con cuentas abiertas?',
+            html: `Aún hay <b>${cuentasAbiertas.length} cuenta(s) pendiente(s) de cobro</b> por <b>${MONEDA} ${numberFormat(totalAbiertas)}</b>.<br><br>¿Deseas cerrar el Turno #${turnoActivo.id} de todas formas?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#f59e0b',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, cerrar turno',
+            cancelButtonText: 'Cancelar'
         });
+        if (!confirmacion.isConfirmed) return;
+    }
 
-        await cargarEstadoCaja();
-        await cargarPedidosPendientes(false);
-    } else {
-        posAlert(res.error || 'Error al cerrar caja');
+    const btn = document.getElementById('btnConfirmarCierreCaja');
+    procesandoTurno = true;
+    if (btn) btn.disabled = true;
+
+    try {
+        const turnoCerradoId = turnoActivo.id;
+        const res = await DB.cerrarTurno(turnoCerradoId, decl);
+        if (res.success) {
+            bootstrap.Modal.getInstance(document.getElementById('modalCerrarCaja'))?.hide();
+
+            let msjDif = (Math.abs(res.diferencia) < 0.01)
+                ? '<span class="text-success fw-bold">Cuadre exacto (Sin diferencia)</span>'
+                : (res.diferencia > 0
+                    ? `<span class="text-success fw-bold">Sobrante: +${MONEDA} ${numberFormat(res.diferencia)}</span>`
+                    : `<span class="text-danger fw-bold">Faltante: -${MONEDA} ${numberFormat(Math.abs(res.diferencia))}</span>`);
+
+            Swal.fire({
+                title: `¡Turno #${turnoCerradoId} Cerrado!`,
+                html: `
+                    <div class="text-start small border rounded-3 p-3 bg-light mb-2">
+                        <div class="d-flex justify-content-between mb-1"><span>Base Inicial:</span><b>${MONEDA} ${numberFormat(res.montoInicial)}</b></div>
+                        <div class="d-flex justify-content-between mb-1"><span>Ventas Efectivo (+):</span><b class="text-success">${MONEDA} ${numberFormat(res.totalEf)}</b></div>
+                        <div class="d-flex justify-content-between mb-1"><span>Gastos Menores (-):</span><b class="text-danger">${MONEDA} ${numberFormat(res.totalGastos)}</b></div>
+                        <div class="d-flex justify-content-between pt-1 border-top mb-1"><span>Efectivo Esperado:</span><b>${MONEDA} ${numberFormat(res.montoEsperado)}</b></div>
+                        <div class="d-flex justify-content-between mb-1"><span>Efectivo Declarado:</span><b>${MONEDA} ${numberFormat(res.montoDeclarado)}</b></div>
+                        <div class="d-flex justify-content-between pt-1 border-top"><span>Tarjeta / Transferencia:</span><b>${MONEDA} ${numberFormat(res.totalTar)} / ${MONEDA} ${numberFormat(res.totalTrf)}</b></div>
+                        <div class="d-flex justify-content-between mt-1"><span>Total Ventas (${res.cantidadPedidos} cobros):</span><b>${MONEDA} ${numberFormat(res.totalVentas)}</b></div>
+                    </div>
+                    <div class="mt-2">${msjDif}</div>
+                `,
+                icon: Math.abs(res.diferencia) < 0.01 ? 'success' : 'info',
+                showCancelButton: true,
+                confirmButtonColor: '#10b981',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Cuadre',
+                cancelButtonText: 'Cerrar'
+            }).then(r => {
+                if (r.isConfirmed) {
+                    window.open(`imprimir_cuadre.html?id=${turnoCerradoId}`, `cuadre_${turnoCerradoId}`, 'width=420,height=680,top=60,left=60,scrollbars=yes');
+                }
+            });
+
+            await cargarEstadoCaja();
+            await cargarPedidosPendientes(false);
+        } else {
+            posAlert(res.error || 'Error al cerrar caja');
+        }
+    } finally {
+        procesandoTurno = false;
+        if (btn) btn.disabled = false;
     }
 }

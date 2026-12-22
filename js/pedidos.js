@@ -517,20 +517,32 @@ function renderModalPedidosActivos() {
                         </div>
                     </div>
 
-                    <!-- Total y Botones de Acción -->
-                    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-auto">
-                        <div>
-                            <span class="text-secondary small d-block" style="font-size: 0.7rem;">Total acumulado:</span>
-                            <strong class="fs-6 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</strong>
-                        </div>
-                        <div class="d-flex gap-1.5">
-                            <button type="button" class="btn btn-sm btn-outline-secondary py-1.5 px-2.5 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="imprimirPrecuentaModal(${p.id})" title="Imprimir Precuenta">
-                                <i class="fa-solid fa-print text-primary"></i>
-                                <span>Precuenta</span>
-                            </button>
-                            <button type="button" class="btn btn-sm text-white py-1.5 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #10b981; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})">
+                    <!-- Total y Botones de Acción Separados (Comanda vs Precuenta vs Editar vs Eliminar) -->
+                    <div class="pt-2 border-top mt-auto">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div>
+                                <span class="text-secondary small d-block" style="font-size: 0.7rem;">Total acumulado:</span>
+                                <strong class="fs-6 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</strong>
+                            </div>
+                            <button type="button" class="btn btn-sm text-white py-1 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #10b981; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})">
                                 <i class="fa-solid fa-paperclip"></i>
-                                <span>Cargar en Comanda</span>
+                                <span>Editar / Anexar</span>
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1.5 justify-content-between">
+                            <div class="d-flex gap-1.5">
+                                <button type="button" class="btn btn-sm btn-warning text-dark py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="reimprimirComandaModal(${p.id})" title="Reimprimir Comanda de Cocina">
+                                    <i class="fa-solid fa-fire-burner"></i>
+                                    <span>Comanda</span>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="imprimirPrecuentaModal(${p.id})" title="Imprimir Precuenta con precios para el cliente">
+                                    <i class="fa-solid fa-receipt"></i>
+                                    <span>Precuenta</span>
+                                </button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="cancelarPedidoDesdeModal(${p.id})" title="Eliminar cuenta (no saldrá en cuadre de caja)">
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Eliminar</span>
                             </button>
                         </div>
                     </div>
@@ -543,11 +555,27 @@ function renderModalPedidosActivos() {
 }
 
 function imprimirPrecuentaModal(pedidoId) {
-    if (window.PrintStation) {
-        PrintStation.enviarPrecuenta(pedidoId);
-        return;
-    }
-    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    UI.imprimirPrecuentaPedido(pedidoId);
+}
+
+function reimprimirComandaModal(pedidoId) {
+    UI.reimprimirComandaInteractiva(pedidoId);
+}
+
+async function cancelarPedidoDesdeModal(pedidoId) {
+    const p = pedidosActivosTotales.find(x => x.id === pedidoId);
+    if (!p) return;
+
+    await UI.confirmarYCancelarPedido(p, async () => {
+        if (comanda.pedidoIdAnexo === pedidoId) {
+            desvincularAnexoPedido(true);
+        }
+        catalogoProductos = await DB.obtenerProductos();
+        mesasDisponibles = await DB.obtenerMesasConPedidosActivos();
+        poblarSelectMesas();
+        await actualizarPedidosActivos();
+        aplicarFiltrosYRenderizar();
+    });
 }
 
 function seleccionarPedidoParaAnexar(pedidoId, conservarItemsNuevos = false) {
@@ -695,23 +723,47 @@ function desvincularAnexoPedido(limpiarTodo = true) {
     renderComanda();
 }
 
-function imprimirPrecuentaDeAnexoActual() {
-    let targetPedidoId = null;
+function resolverPedidoIdAnexoActual() {
     if (comanda.pedidoIdAnexo) {
-        targetPedidoId = comanda.pedidoIdAnexo;
-    } else if (comanda.tipoPedido === 'mesa' && comanda.mesaId) {
+        return comanda.pedidoIdAnexo;
+    }
+    if (comanda.tipoPedido === 'mesa' && comanda.mesaId) {
         const mesa = mesasDisponibles.find(m => m.id === comanda.mesaId);
         if (mesa && mesa.pedido_activo_id) {
-            targetPedidoId = mesa.pedido_activo_id;
+            return mesa.pedido_activo_id;
         }
     }
+    return null;
+}
+
+function imprimirPrecuentaDeAnexoActual() {
+    const targetPedidoId = resolverPedidoIdAnexoActual();
+    if (!targetPedidoId) return;
+    UI.imprimirPrecuentaPedido(targetPedidoId);
+}
+
+function reimprimirComandaDeAnexoActual() {
+    const targetPedidoId = resolverPedidoIdAnexoActual();
+    if (!targetPedidoId) return;
+    UI.reimprimirComandaInteractiva(targetPedidoId);
+}
+
+async function cancelarPedidoDeAnexoActual() {
+    const targetPedidoId = resolverPedidoIdAnexoActual();
     if (!targetPedidoId) return;
 
-    if (window.PrintStation) {
-        PrintStation.enviarPrecuenta(targetPedidoId);
-        return;
-    }
-    window.open(`imprimir_precuenta.html?id=${targetPedidoId}&auto=true`, `precuenta_${targetPedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    const p = pedidosActivosTotales.find(x => x.id === targetPedidoId)
+        || await DB.obtenerPedidoPorId(targetPedidoId);
+    if (!p) return;
+
+    await UI.confirmarYCancelarPedido(p, async () => {
+        desvincularAnexoPedido(true);
+        catalogoProductos = await DB.obtenerProductos();
+        mesasDisponibles = await DB.obtenerMesasConPedidosActivos();
+        poblarSelectMesas();
+        await actualizarPedidosActivos();
+        aplicarFiltrosYRenderizar();
+    });
 }
 
 // -----------------------------------------------------------------
@@ -1331,8 +1383,8 @@ async function enviarComandaACocina() {
         else if (comanda.tipoPedido === 'llevar') destinoStr = 'Para Llevar';
         else if (comanda.tipoPedido === 'domicilio') destinoStr = 'Domicilio';
 
-        // Si hubo platos anexados (o es un pedido nuevo), preparar los ítems que se enviarán a cocina
-        const itemsParaImprimir = (eraEdicionDeActivo && itemsAnexados.length > 0)
+        // Si es un anexo (productos nuevos agregados a cuenta existente), imprimir ÚNICAMENTE los productos nuevos
+        const itemsParaImprimir = (esAnexo && itemsAnexados.length > 0)
             ? itemsAnexados.map(i => ({
                 cantidad: i.cantidad,
                 nombre: i.nombre || 'Producto',
@@ -1365,12 +1417,20 @@ async function enviarComandaACocina() {
         };
 
         try {
-            sessionStorage.setItem('comanda_imprimir_' + pedidoId, JSON.stringify(printData));
+            if (esAnexo) {
+                sessionStorage.setItem('comanda_anexo_imprimir_' + pedidoId, JSON.stringify(printData));
+                localStorage.setItem('pos_ultimo_anexo_' + pedidoId, JSON.stringify(printData));
+            } else {
+                sessionStorage.setItem('comanda_imprimir_' + pedidoId, JSON.stringify(printData));
+                if (window.PrintStation && typeof window.PrintStation.limpiarUltimoAnexo === 'function') {
+                    window.PrintStation.limpiarUltimoAnexo(pedidoId);
+                }
+            }
         } catch (e) {
-            console.warn('[Impresión] No se pudo guardar comanda en sessionStorage:', e);
+            console.warn('[Impresión] No se pudo guardar comanda en storage:', e);
         }
 
-        // Enviar automáticamente al PC principal si es pedido nuevo o anexo con platos nuevos
+        // Enviar automáticamente la comanda a cocina SOLO cuando es pedido nuevo o anexo con platos nuevos
         let estadoEnvioImpresion = null;
         if (!eraEdicionDeActivo || esAnexo) {
             estadoEnvioImpresion = await abrirVentanaImpresionComanda(pedidoId, esAnexo, printData, { silencioso: true });
@@ -1383,7 +1443,7 @@ async function enviarComandaACocina() {
         }
 
         const tituloExito = eraEdicionDeActivo
-            ? (esAnexo ? '¡Pedido Actualizado y Platos Anexados!' : '¡Comanda Editada con Éxito!')
+            ? (esAnexo ? '¡Anexo Enviado a Cocina!' : '¡Comanda Editada con Éxito!')
             : '¡Comanda Enviada a Cocina!';
 
         const avisoEstacionHtml = (estadoEnvioImpresion && estadoEnvioImpresion.mode === 'queue')
@@ -1394,9 +1454,9 @@ async function enviarComandaACocina() {
 
         const descExito = eraEdicionDeActivo
             ? (esAnexo
-                ? `<p class="mb-2">Se actualizaron los datos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) y se envió el anexo de platos nuevos a cocina.${avisoEstacionHtml}</p>`
+                ? `<p class="mb-2">Se agregaron los nuevos productos a <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) y se imprimió la comanda <b>solo con los productos nuevos</b>.${avisoEstacionHtml}</p>`
                 : `<p class="mb-2">Se guardaron los cambios en los platos de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}).</p>`)
-            : `<p class="mb-2">La comanda para cocina de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) fue enviada a imprimir.${avisoEstacionHtml}</p>`;
+            : `<p class="mb-2">La comanda de <b>${escapeHtml(destinoStr)}</b> (#${pedidoId}) se envió automáticamente a cocina.${avisoEstacionHtml}</p>`;
 
         Swal.fire({
             title: tituloExito,
@@ -1406,26 +1466,21 @@ async function enviarComandaACocina() {
                     ${esAnexo && res.total_anexo ? `<div><b>Total anexado:</b> ${MONEDA} ${numberFormat(res.total_anexo)}</div>` : ''}
                     <div class="text-primary fw-bold mt-1"><b>Total actualizado de la orden:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>
                 </div>
+                <div class="small text-muted">Si necesitas reimprimir por alguna eventualidad o entregar la cuenta al cliente, elige una opción:</div>
             `,
             icon: 'success',
             showDenyButton: true,
             showCancelButton: true,
-            confirmButtonColor: '#10b981',
-            denyButtonColor: '#0284c7',
-            cancelButtonColor: '#6366f1',
-            confirmButtonText: '<i class="fa-solid fa-print me-1"></i> Imprimir Precuenta Actualizada',
-            denyButtonText: '<i class="fa-solid fa-list-check me-1"></i> Ver Pedidos Activos',
-            cancelButtonText: '<i class="fa-solid fa-rotate me-1"></i> Imprimir Cocina'
+            confirmButtonColor: '#0284c7',
+            denyButtonColor: '#f97316',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: '<i class="fa-solid fa-receipt me-1"></i> Imprimir Precuenta',
+            denyButtonText: `<i class="fa-solid fa-fire-burner me-1"></i> Reimprimir ${esAnexo ? 'Anexo' : 'Comanda'}`,
+            cancelButtonText: 'Cerrar'
         }).then(r => {
             if (r.isConfirmed) {
-                if (window.PrintStation) {
-                    PrintStation.enviarPrecuenta(pedidoId);
-                } else {
-                    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
-                }
+                UI.imprimirPrecuentaPedido(pedidoId);
             } else if (r.isDenied) {
-                abrirModalPedidosActivos();
-            } else if (r.dismiss === Swal.DismissReason.cancel) {
                 abrirVentanaImpresionComanda(pedidoId, esAnexo, printData);
             }
         });

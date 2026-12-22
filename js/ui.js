@@ -260,6 +260,133 @@ const UI = {
                 window.PrintStation.init();
             }
         }
+    },
+
+    // -----------------------------------------------------------------
+    // HELPERS COMPARTIDOS DE IMPRESIÓN (COMANDA VS PRECUENTA) Y CANCELACIÓN
+    // -----------------------------------------------------------------
+    imprimirPrecuentaPedido(pedidoId) {
+        if (!pedidoId) return;
+        if (window.PrintStation && typeof window.PrintStation.enviarPrecuenta === 'function') {
+            window.PrintStation.enviarPrecuenta(pedidoId);
+            return;
+        }
+        window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
+    },
+
+    async reimprimirComandaInteractiva(pedidoId) {
+        if (!pedidoId) return;
+
+        const ultimoAnexo = (window.PrintStation && typeof window.PrintStation.obtenerUltimoAnexo === 'function')
+            ? window.PrintStation.obtenerUltimoAnexo(pedidoId)
+            : null;
+
+        let imprimirSoloAnexo = false;
+
+        if (ultimoAnexo && window.Swal) {
+            const cantNuevos = (ultimoAnexo.items || []).reduce((acc, i) => acc + (parseInt(i.cantidad || 1)), 0);
+            const r = await Swal.fire({
+                title: `Reimprimir Comanda #${pedidoId}`,
+                html: `Esta cuenta tiene un <b>anexo reciente</b> (${cantNuevos} producto(s) nuevos).<br>¿Qué deseas reimprimir en cocina?`,
+                icon: 'question',
+                showDenyButton: true,
+                showCancelButton: true,
+                confirmButtonColor: '#f97316',
+                denyButtonColor: '#0284c7',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '<i class="fa-solid fa-bolt me-1"></i> Solo Último Anexo',
+                denyButtonText: '<i class="fa-solid fa-fire-burner me-1"></i> Comanda Completa',
+                cancelButtonText: 'Cancelar'
+            });
+
+            if (r.isDismissed) return;
+            imprimirSoloAnexo = r.isConfirmed;
+        }
+
+        if (window.PrintStation && typeof window.PrintStation.enviarComandaPorPedidoId === 'function') {
+            await window.PrintStation.enviarComandaPorPedidoId(pedidoId, imprimirSoloAnexo);
+            return;
+        }
+
+        const url = `imprimir_comanda.html?id=${pedidoId}&auto=true${imprimirSoloAnexo ? '&anexo=true' : ''}`;
+        window.open(url, `comanda_${pedidoId}_${Date.now()}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
+    },
+
+    async confirmarYCancelarPedido(pedido, onSuccess = null) {
+        if (!pedido || !pedido.id) return false;
+
+        const pedidoId = pedido.id;
+        let destino = `Pedido #${pedidoId}`;
+        if (pedido.tipo_pedido === 'mesa') {
+            const rawNum = String(pedido.mesas?.numero || pedido.mesa_numero || '').trim();
+            destino = rawNum
+                ? (rawNum.toLowerCase().startsWith('mesa') ? rawNum : `Mesa ${rawNum}`)
+                : 'Mesa';
+        } else if (pedido.tipo_pedido === 'llevar') {
+            destino = 'Para Llevar';
+        } else if (pedido.tipo_pedido === 'domicilio') {
+            destino = 'Domicilio';
+        }
+
+        const totalTxt = `${window.MONEDA || '$'} ${window.numberFormat ? window.numberFormat(pedido.total || 0) : (pedido.total || 0)}`;
+
+        let confirmado = false;
+        let motivo = '';
+
+        if (window.Swal) {
+            const resSwal = await Swal.fire({
+                title: `¿Eliminar cuenta #${pedidoId}?`,
+                html: `
+                    <div class="text-start small">
+                        <p class="mb-2">Vas a eliminar el pedido activo de <b>${window.escapeHtml(destino)}</b> por <b>${totalTxt}</b>.</p>
+                        <div class="alert alert-danger py-2 px-3 mb-2 border border-danger-subtle">
+                            <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                            <strong>Esta cuenta se borrará</strong> (por ejemplo, si el cliente se fue o a la final no quiso llevar el producto) y <strong>NO aparecerá en el cuadre de caja</strong> ni en el reporte de ventas.
+                        </div>
+                        <p class="text-muted mb-0" style="font-size: 0.8rem;">
+                            • Si tenía mesa asignada, quedará disponible.<br>
+                            • Si tenía productos con inventario, el stock se devolverá automáticamente.
+                        </p>
+                    </div>
+                `,
+                input: 'text',
+                inputLabel: 'Motivo (opcional)',
+                inputPlaceholder: 'Ej: El cliente se fue / No quiso el producto',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '<i class="fa-solid fa-trash-can me-1"></i> Sí, borrar cuenta',
+                cancelButtonText: 'Cancelar'
+            });
+            confirmado = resSwal.isConfirmed;
+            motivo = resSwal.value || '';
+        } else {
+            confirmado = confirm(`¿Eliminar el Pedido #${pedidoId} (${destino})? Esta cuenta se borrará y NO aparecerá en el cuadre de caja.`);
+        }
+
+        if (!confirmado) return false;
+
+        const usuario = window.Auth ? window.Auth.obtenerUsuarioActual() : null;
+        const res = await window.DB.cancelarPedidoActivo(pedidoId, usuario ? usuario.id : null, motivo);
+
+        if (res.success) {
+            if (window.PrintStation && typeof window.PrintStation.limpiarUltimoAnexo === 'function') {
+                window.PrintStation.limpiarUltimoAnexo(pedidoId);
+            }
+            if (window.posToast) {
+                window.posToast(`Cuenta #${pedidoId} eliminada (no saldrá en cuadre de caja).`, 'success');
+            }
+            if (typeof onSuccess === 'function') {
+                await onSuccess();
+            }
+            return true;
+        } else {
+            if (window.posAlert) {
+                window.posAlert(res.error || 'No se pudo eliminar la cuenta');
+            }
+            return false;
+        }
     }
 };
 

@@ -556,6 +556,28 @@
         };
     }
 
+    function obtenerUltimoAnexo(pedidoId) {
+        if (!pedidoId) return null;
+        try {
+            const raw = sessionStorage.getItem('comanda_anexo_imprimir_' + pedidoId)
+                || localStorage.getItem('pos_ultimo_anexo_' + pedidoId);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+                return { ...parsed, es_anexo: true };
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function limpiarUltimoAnexo(pedidoId) {
+        if (!pedidoId) return;
+        try {
+            sessionStorage.removeItem('comanda_anexo_imprimir_' + pedidoId);
+            localStorage.removeItem('pos_ultimo_anexo_' + pedidoId);
+        } catch (e) {}
+    }
+
     async function enviarComanda(printData, opciones = {}) {
         if (!printData) return { success: false, error: 'Datos de comanda vacíos' };
 
@@ -564,7 +586,12 @@
 
         if (pedidoId) {
             try {
-                sessionStorage.setItem('comanda_imprimir_' + pedidoId, JSON.stringify(printData));
+                if (esAnexo) {
+                    sessionStorage.setItem('comanda_anexo_imprimir_' + pedidoId, JSON.stringify(printData));
+                    localStorage.setItem('pos_ultimo_anexo_' + pedidoId, JSON.stringify(printData));
+                } else {
+                    sessionStorage.setItem('comanda_imprimir_' + pedidoId, JSON.stringify(printData));
+                }
             } catch (e) {}
         }
 
@@ -576,10 +603,11 @@
         });
 
         if (res.success && res.mode === 'queue' && !opciones.silencioso && window.posToast) {
+            const etiqueta = esAnexo ? `Anexo #${pedidoId || ''} (solo productos nuevos)` : `Comanda #${pedidoId || ''}`;
             if (res.stationOnline) {
-                posToast(`Comanda #${pedidoId || ''} enviada al PC principal`, 'success');
+                posToast(`${etiqueta} enviada a cocina`, 'success');
             } else {
-                posToast(`Comanda #${pedidoId || ''} en cola (PC principal desconectado)`, 'warning');
+                posToast(`${etiqueta} en cola (PC impresora desconectado)`, 'warning');
             }
         }
         return res;
@@ -587,6 +615,14 @@
 
     async function enviarComandaPorPedidoId(pedidoId, esAnexo = false, opciones = {}) {
         if (!pedidoId) return { success: false, error: 'ID de pedido inválido' };
+
+        // Si se pide reimprimir el último anexo y tenemos su snapshot, usar SOLO esos productos nuevos
+        if (esAnexo) {
+            const ultimoAnexo = obtenerUltimoAnexo(pedidoId);
+            if (ultimoAnexo) {
+                return await enviarComanda(ultimoAnexo, opciones);
+            }
+        }
 
         let printData = null;
         try {
@@ -1246,6 +1282,8 @@
         enviarComanda,
         enviarComandaPorPedidoId,
         enviarPrecuenta,
+        obtenerUltimoAnexo,
+        limpiarUltimoAnexo,
         abrirModal,
         toggleEstacion,
         toggleSonido,

@@ -213,17 +213,29 @@
                             <span id="btnModalComandarTexto">Abrir / Tomar Comanda</span>
                         </a>
 
-                        <!-- Imprimir Precuenta (Admin, Mesero, Cajero cuando la mesa está ocupada) -->
-                        <button type="button" class="btn text-white py-2 fw-semibold d-none align-items-center justify-content-center gap-2 shadow-sm rounded-3" id="btnModalPrecuenta" style="background-color: #f59e0b; border: none;" onclick="imprimirPrecuentaDesdeModal()">
-                            <i class="fa-solid fa-print"></i>
-                            <span>Imprimir Precuenta</span>
-                        </button>
+                        <!-- Botones Separados de Impresión: Comanda (Cocina) vs Precuenta (Cliente) -->
+                        <div id="grupoImpresionMesa" class="d-none gap-2">
+                            <button type="button" class="btn btn-warning text-dark w-50 py-2 fw-semibold d-flex align-items-center justify-content-center gap-1.5 shadow-sm rounded-3" id="btnModalReimprimirComanda" onclick="reimprimirComandaDesdeModal()" title="Reimprimir Comanda en Cocina">
+                                <i class="fa-solid fa-fire-burner"></i>
+                                <span>Comanda</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary bg-white w-50 py-2 fw-semibold d-flex align-items-center justify-content-center gap-1.5 shadow-sm rounded-3" id="btnModalPrecuenta" onclick="imprimirPrecuentaDesdeModal()" title="Imprimir Precuenta con precios para el cliente">
+                                <i class="fa-solid fa-receipt"></i>
+                                <span>Precuenta</span>
+                            </button>
+                        </div>
 
-                        <!-- Cobrar en Caja (Admin, Cajero) -->
+                        <!-- Cobrar en Caja (Admin, Cajero, Mesero) -->
                         <a href="#" class="btn btn-primary py-2 fw-semibold d-none align-items-center justify-content-center gap-2 shadow-sm rounded-3" id="btnModalCobrar">
                             <i class="fa-solid fa-cash-register"></i>
                             <span>Ir a Cobrar en Caja</span>
                         </a>
+
+                        <!-- Cancelar / Eliminar Cuenta Activa (Admin, Cajero, Mesero) -->
+                        <button type="button" class="btn btn-outline-danger py-2 fw-semibold d-none align-items-center justify-content-center gap-2 rounded-3" id="btnModalCancelarPedido" onclick="cancelarPedidoDesdeModalMesa()">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Eliminar / Cancelar Cuenta</span>
+                        </button>
 
                         <!-- Reservar / Liberar (Admin, Mesero) -->
                         <button type="button" class="btn btn-outline-warning py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 rounded-3 text-dark" id="btnModalToggleReserva" onclick="alternarReservaDesdeModal()">
@@ -321,9 +333,9 @@
     <script src="config.js"></script>
     <script src="js/supabaseClient.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/db.js"></script>
-    <script src="js/printStation.js?v=1.0"></script>
-    <script src="js/ui.js"></script>
-    <script src="js/mesas.js"></script>
+    <script src="js/db.js?v=1.4"></script>
+    <script src="js/printStation.js?v=1.4"></script>
+    <script src="js/ui.js?v=1.4"></script>
+    <script src="js/mesas.js?v=1.4"></script>
 </body>
 </html>

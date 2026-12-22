@@ -9,6 +9,25 @@ let sonidoHabilitado = true;
 let ultimoConteoComandas = -1;
 let autoRefrescoTimer = null;
 let temporizadorInterval = null;
+const KDS_OCULTAS_KEY = 'pos_kds_comandas_ocultas';
+
+function obtenerComandasOcultasKds() {
+    try {
+        const raw = localStorage.getItem(KDS_OCULTAS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.map(Number) : []);
+    } catch (e) {
+        return new Set();
+    }
+}
+
+function guardarComandasOcultasKds(setIds) {
+    try {
+        localStorage.setItem(KDS_OCULTAS_KEY, JSON.stringify(Array.from(setIds)));
+    } catch (e) {
+        console.warn('[KDS] No se pudo guardar estado local de comandas ocultas:', e);
+    }
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.protegerVista(['admin', 'cocina'])) return;
@@ -60,13 +79,31 @@ async function cargarComandasCocina(showLoading = false) {
 
     try {
         const pedidos = await DB.obtenerPedidosActivos();
+        const ocultasSet = obtenerComandasOcultasKds();
+        const idsActivosServidos = new Set(
+            (pedidos || []).filter(p => p.estado === 'servido').map(p => Number(p.id))
+        );
+
+        // Limpiar del almacenamiento local los pedidos que ya fueron pagados o volvieron a preparación (anexo)
+        let cambioOcultas = false;
+        for (const idOculto of Array.from(ocultasSet)) {
+            if (!idsActivosServidos.has(idOculto)) {
+                ocultasSet.delete(idOculto);
+                cambioOcultas = true;
+            }
+        }
+        if (cambioOcultas) guardarComandasOcultasKds(ocultasSet);
+
+        const pedidosVisibles = (pedidos || []).filter(
+            p => !(p.estado === 'servido' && ocultasSet.has(Number(p.id)))
+        );
         
         // Sonido de alerta si hay nuevas comandas
-        if (ultimoConteoComandas >= 0 && pedidos.length > ultimoConteoComandas && sonidoHabilitado) {
+        if (ultimoConteoComandas >= 0 && pedidosVisibles.length > ultimoConteoComandas && sonidoHabilitado) {
             emitirBeepNuevaComanda();
         }
-        ultimoConteoComandas = pedidos.length;
-        comandasActivas = pedidos || [];
+        ultimoConteoComandas = pedidosVisibles.length;
+        comandasActivas = pedidosVisibles;
 
         actualizarMetricas();
         renderComandas();
@@ -393,23 +430,25 @@ async function marcarComandaLista(pedidoId) {
 }
 
 async function marcarComandaDespachada(pedidoId) {
-    const usuario = Auth.obtenerUsuarioActual();
-    const res = await DB.cambiarEstadoPedido(pedidoId, 'pagado', usuario ? usuario.id : null);
+    // Retirar solo del monitor de cocina (NUNCA marcar como 'pagado' sin pasar por Caja)
+    const ocultasSet = obtenerComandasOcultasKds();
+    ocultasSet.add(Number(pedidoId));
+    guardarComandasOcultasKds(ocultasSet);
 
-    if (res.success) {
-        posToast(`Comanda #${pedidoId} retirada del monitor.`);
-        await cargarComandasCocina(false);
-    } else {
-        posAlert(res.error || 'No se pudo retirar la comanda');
-    }
+    posToast(`Comanda #${pedidoId} retirada del monitor (sigue pendiente de cobro en Caja).`, 'info');
+    await cargarComandasCocina(false);
 }
 
 function imprimirComandaCocina(id) {
+    if (window.UI && typeof window.UI.reimprimirComandaInteractiva === 'function') {
+        UI.reimprimirComandaInteractiva(id);
+        return;
+    }
     if (window.PrintStation) {
         PrintStation.enviarComandaPorPedidoId(id, false);
         return;
     }
-    window.open(`imprimir_comanda.html?id=${id}&auto=true`, `print_comanda_${id}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    window.open(`imprimir_comanda.html?id=${id}&auto=true`, `print_comanda_${id}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
 }
 
 // ==========================================

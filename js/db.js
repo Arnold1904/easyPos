@@ -549,6 +549,7 @@ const DB = {
 
             let subtotalAnexo = 0;
             const itemsDetalles = [];
+            const itemsAnexadosParaCocina = [];
 
             // 2. Insertar nuevos renglones y descontar inventario
             for (const item of (nuevosItems || [])) {
@@ -575,6 +576,16 @@ const DB = {
 
                 // Descontar inventario si aplica
                 const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual, nombre').eq('id', prodId).single();
+
+                itemsAnexadosParaCocina.push({
+                    producto_id: prodId,
+                    nombre: item.nombre || prod?.nombre || 'Producto',
+                    cantidad: cant,
+                    precio: prec,
+                    sabores: saboresVal || '',
+                    notas: item.notas || ''
+                });
+
                 if (prod && prod.es_inventariable) {
                     const nuevoStock = prod.stock_actual - cant;
                     await sb.from('productos').update({
@@ -617,6 +628,7 @@ const DB = {
                 total_anexo: subtotalAnexo,
                 nuevo_total: nuevoTotal,
                 es_anexo: true,
+                items_anexados: itemsAnexadosParaCocina,
                 message: `¡Se anexaron los platos a la cuenta existente #${pedidoId}!`
             };
         } catch (err) {
@@ -1024,6 +1036,65 @@ const DB = {
         }
     },
 
+    async cancelarPedidoActivo(pedidoId, usuarioId = null, motivo = '') {
+        const sb = window.getSupabase();
+        if (!sb) return { success: false, error: 'Supabase no conectado' };
+
+        try {
+            // 1. Verificar que el pedido exista y esté activo (NUNCA cancelar pedidos ya pagados ni duplicar cancelación)
+            const { data: pedido, error: errPed } = await sb
+                .from('pedidos')
+                .select('id, estado, mesa_id, notas')
+                .eq('id', pedidoId)
+                .single();
+
+            if (errPed || !pedido) {
+                return { success: false, error: 'No se encontró el pedido para cancelar.' };
+            }
+            if (pedido.estado === 'pagado') {
+                return { success: false, error: `El Pedido #${pedidoId} ya fue cobrado y registrado en caja. No se puede eliminar como pedido activo.` };
+            }
+            if (pedido.estado === 'cancelado') {
+                return { success: false, error: `El Pedido #${pedidoId} ya fue cancelado previamente.` };
+            }
+
+            // 2. Asegurar montos de pago en 0 y dejar constancia en notas (nunca entra al cuadre de caja)
+            const notaCancel = motivo && String(motivo).trim()
+                ? `[CANCELADO: ${String(motivo).trim()}]`
+                : '[CANCELADO: Cuenta eliminada por usuario]';
+            const notasNuevas = pedido.notas ? `${pedido.notas} | ${notaCancel}` : notaCancel;
+
+            await sb.from('pedidos').update({
+                pago_efectivo: 0,
+                pago_tarjeta: 0,
+                pago_transferencia: 0,
+                metodo_pago: null,
+                notas: notasNuevas,
+                actualizado_en: new Date().toISOString()
+            }).eq('id', pedidoId).in('estado', ['abierto', 'en_preparacion', 'servido']);
+
+            // 3. Ejecutar cancelación (cambia estado a 'cancelado', devuelve stock inventariable y libera mesa)
+            const res = await this.cambiarEstadoPedido(pedidoId, 'cancelado', usuarioId);
+            if (!res.success) {
+                return res;
+            }
+
+            // Garantizar liberación de la mesa si el RPC no la liberó
+            if (pedido.mesa_id) {
+                await sb.from('mesas').update({ estado: 'disponible' }).eq('id', pedido.mesa_id);
+            }
+
+            return {
+                success: true,
+                pedido_id: pedidoId,
+                message: `Pedido #${pedidoId} cancelado y eliminado de pedidos activos (no aparecerá en el cuadre de caja).`
+            };
+        } catch (err) {
+            console.error('[DB Cancelar Pedido Activo]', err);
+            return { success: false, error: err.message || 'No se pudo cancelar el pedido' };
+        }
+    },
+
     async obtenerPedidosActivos(filtro = {}) {
         const sb = window.getSupabase();
         if (!sb) return [];
@@ -1075,17 +1146,135 @@ const DB = {
     // -------------------------------------------------------------
     // 5. CAJA, TURNOS Y PAGOS
     // -------------------------------------------------------------
+    roundMoney(valor) {
+        const num = parseFloat(valor);
+        if (!Number.isFinite(num)) return 0;
+        return Math.round((num + Number.EPSILON) * 100) / 100;
+    },
+
+    rangoLocalAIso(fechaStr, esFinDia = false) {
+        if (!fechaStr || !/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return null;
+        const [y, m, d] = fechaStr.split('-').map(Number);
+        const dt = esFinDia
+            ? new Date(y, m - 1, d, 23, 59, 59, 999)
+            : new Date(y, m - 1, d, 0, 0, 0, 0);
+        return dt.toISOString();
+    },
+
     async obtenerTurnoActivo() {
         const sb = window.getSupabase();
         if (!sb) return null;
-        const { data } = await sb
+        const { data, error } = await sb
             .from('turnos_caja')
             .select('*, usuarios ( id, nombre )')
             .eq('estado', 'abierta')
             .order('id', { ascending: false })
             .limit(1)
             .maybeSingle();
+        if (error) {
+            console.error('[DB obtenerTurnoActivo]', error);
+            return null;
+        }
         return data || null;
+    },
+
+    async obtenerDetalleTurno(turnoId) {
+        const sb = window.getSupabase();
+        if (!sb || !turnoId) return null;
+
+        const { data: turno, error: errTurno } = await sb
+            .from('turnos_caja')
+            .select('*, usuarios ( id, nombre )')
+            .eq('id', turnoId)
+            .single();
+
+        if (errTurno || !turno) {
+            console.error('[DB obtenerDetalleTurno turno]', errTurno);
+            return null;
+        }
+
+        const { data: pedidos, error: errPed } = await sb
+            .from('pedidos')
+            .select('id, total, metodo_pago, pago_efectivo, pago_tarjeta, pago_transferencia, actualizado_en, creado_en')
+            .eq('turno_id', turnoId)
+            .eq('estado', 'pagado');
+
+        if (errPed) {
+            console.error('[DB obtenerDetalleTurno pedidos]', errPed);
+            return null;
+        }
+
+        const { data: gastos, error: errGas } = await sb
+            .from('gastos_caja')
+            .select('*')
+            .eq('turno_id', turnoId)
+            .order('id', { ascending: false });
+
+        if (errGas) {
+            console.error('[DB obtenerDetalleTurno gastos]', errGas);
+            return null;
+        }
+
+        const listaPedidos = pedidos || [];
+        const listaGastos = gastos || [];
+
+        let ventasTotal = 0, ventasEf = 0, ventasTar = 0, ventasTrf = 0;
+        let inconsistenciasPago = 0;
+
+        listaPedidos.forEach(p => {
+            const pTotal = this.roundMoney(p.total);
+            const pEf = this.roundMoney(p.pago_efectivo);
+            const pTar = this.roundMoney(p.pago_tarjeta);
+            const pTrf = this.roundMoney(p.pago_transferencia);
+
+            ventasTotal += pTotal;
+            ventasEf += pEf;
+            ventasTar += pTar;
+            ventasTrf += pTrf;
+
+            if (Math.abs((pEf + pTar + pTrf) - pTotal) > 0.01) {
+                inconsistenciasPago++;
+            }
+        });
+
+        let gastosTotal = 0;
+        listaGastos.forEach(g => {
+            gastosTotal += this.roundMoney(g.monto);
+        });
+
+        const montoBase = this.roundMoney(turno.monto_inicial);
+        ventasTotal = this.roundMoney(ventasTotal);
+        ventasEf = this.roundMoney(ventasEf);
+        ventasTar = this.roundMoney(ventasTar);
+        ventasTrf = this.roundMoney(ventasTrf);
+        gastosTotal = this.roundMoney(gastosTotal);
+
+        const esAbierta = turno.estado === 'abierta';
+        const efFinal = esAbierta ? ventasEf : this.roundMoney(turno.ventas_efectivo ?? ventasEf);
+        const tarFinal = esAbierta ? ventasTar : this.roundMoney(turno.ventas_tarjeta ?? ventasTar);
+        const trfFinal = esAbierta ? ventasTrf : this.roundMoney(turno.ventas_transferencia ?? ventasTrf);
+        const gastosFinal = esAbierta ? gastosTotal : this.roundMoney(turno.total_gastos ?? gastosTotal);
+        const totalVentasFinal = this.roundMoney(efFinal + tarFinal + trfFinal);
+        const efectivoEsperado = this.roundMoney(montoBase + efFinal - gastosFinal);
+        const montoDeclarado = esAbierta ? null : this.roundMoney(turno.monto_declarado);
+        const diferencia = esAbierta ? null : this.roundMoney(turno.diferencia ?? (montoDeclarado - efectivoEsperado));
+
+        return {
+            turno,
+            montoBase,
+            ventasTotal: totalVentasFinal,
+            ventasTotalPedidos: ventasTotal,
+            ventasEf: efFinal,
+            ventasTar: tarFinal,
+            ventasTrf: trfFinal,
+            gastosTotal: gastosFinal,
+            efectivoEnCaja: efectivoEsperado,
+            montoDeclarado,
+            diferencia,
+            cantidadPedidos: listaPedidos.length,
+            inconsistenciasPago,
+            gastos: listaGastos
+        };
     },
 
     async obtenerResumenCaja() {
@@ -1093,62 +1282,56 @@ const DB = {
         if (!sb) return null;
 
         const turno = await this.obtenerTurnoActivo();
-        if (!turno) return { turno: null, montoBase: 0, ventasTotal: 0, ventasEf: 0, ventasTar: 0, ventasTrf: 0, gastosTotal: 0, efectivoEnCaja: 0 };
+        if (!turno) {
+            return {
+                turno: null,
+                montoBase: 0,
+                ventasTotal: 0,
+                ventasEf: 0,
+                ventasTar: 0,
+                ventasTrf: 0,
+                gastosTotal: 0,
+                efectivoEnCaja: 0,
+                cantidadPedidos: 0,
+                gastos: []
+            };
+        }
 
-        try {
-            const { data: pedidos } = await sb
-                .from('pedidos')
-                .select('total, pago_efectivo, pago_tarjeta, pago_transferencia')
-                .eq('turno_id', turno.id)
-                .eq('estado', 'pagado');
-
-            let ventasTotal = 0, ventasEf = 0, ventasTar = 0, ventasTrf = 0;
-            (pedidos || []).forEach(p => {
-                ventasTotal += parseFloat(p.total || 0);
-                ventasEf += parseFloat(p.pago_efectivo || 0);
-                ventasTar += parseFloat(p.pago_tarjeta || 0);
-                ventasTrf += parseFloat(p.pago_transferencia || 0);
-            });
-
-            const { data: gastos } = await sb
-                .from('gastos_caja')
-                .select('monto')
-                .eq('turno_id', turno.id);
-
-            let gastosTotal = 0;
-            (gastos || []).forEach(g => {
-                gastosTotal += parseFloat(g.monto || 0);
-            });
-
-            const montoBase = parseFloat(turno.monto_inicial || 0);
-            const efectivoEnCaja = montoBase + ventasEf - gastosTotal;
-
+        const detalle = await this.obtenerDetalleTurno(turno.id);
+        if (!detalle) {
             return {
                 turno,
-                montoBase,
-                ventasTotal,
-                ventasEf,
-                ventasTar,
-                ventasTrf,
-                gastosTotal,
-                efectivoEnCaja
+                errorResumen: true,
+                montoBase: this.roundMoney(turno.monto_inicial),
+                ventasTotal: 0,
+                ventasEf: 0,
+                ventasTar: 0,
+                ventasTrf: 0,
+                gastosTotal: 0,
+                efectivoEnCaja: this.roundMoney(turno.monto_inicial),
+                cantidadPedidos: 0,
+                gastos: []
             };
-        } catch (e) {
-            console.error('[DB Resumen Caja]', e);
-            return { turno, montoBase: parseFloat(turno.monto_inicial || 0), ventasTotal: 0, ventasEf: 0, ventasTar: 0, ventasTrf: 0, gastosTotal: 0, efectivoEnCaja: parseFloat(turno.monto_inicial || 0) };
         }
+
+        return detalle;
     },
 
     async abrirTurno(montoInicial, usuarioId) {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
 
+        const montoNum = parseFloat(montoInicial);
+        if (!Number.isFinite(montoNum) || montoNum < 0) {
+            return { success: false, error: 'El monto base inicial debe ser un número mayor o igual a 0' };
+        }
+
         const activo = await this.obtenerTurnoActivo();
         if (activo) return { success: false, error: 'Ya existe un turno de caja abierto' };
 
         const { data, error } = await sb.from('turnos_caja').insert({
             usuario_id: usuarioId,
-            monto_inicial: parseFloat(montoInicial || 0),
+            monto_inicial: this.roundMoney(montoNum),
             estado: 'abierta'
         }).select().single();
 
@@ -1160,47 +1343,133 @@ const DB = {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
 
-        // Calcular ventas del turno
-        const { data: pedidos } = await sb.from('pedidos').select('pago_efectivo, pago_tarjeta, pago_transferencia').eq('turno_id', turnoId).eq('estado', 'pagado');
+        const declNum = parseFloat(montoDeclarado);
+        if (!Number.isFinite(declNum) || declNum < 0) {
+            return { success: false, error: 'Debes ingresar un monto declarado válido (mayor o igual a 0)' };
+        }
+        const declRedondeado = this.roundMoney(declNum);
+
+        // 1. Verificar turno y que siga abierto
+        const { data: turno, error: errTurno } = await sb
+            .from('turnos_caja')
+            .select('id, monto_inicial, estado')
+            .eq('id', turnoId)
+            .single();
+
+        if (errTurno || !turno) {
+            return { success: false, error: errTurno ? `Error consultando turno: ${errTurno.message}` : 'Turno no encontrado' };
+        }
+        if (turno.estado !== 'abierta') {
+            return { success: false, error: 'Este turno de caja ya fue cerrado previamente' };
+        }
+
+        // 2. Calcular ventas del turno (abortando si hay error de red/BD)
+        const { data: pedidos, error: errPed } = await sb
+            .from('pedidos')
+            .select('id, total, pago_efectivo, pago_tarjeta, pago_transferencia')
+            .eq('turno_id', turnoId)
+            .eq('estado', 'pagado');
+
+        if (errPed) {
+            return { success: false, error: `No se pudieron consultar las ventas del turno: ${errPed.message}` };
+        }
+
         let totalEf = 0, totalTar = 0, totalTrf = 0;
         (pedidos || []).forEach(p => {
-            totalEf += parseFloat(p.pago_efectivo || 0);
-            totalTar += parseFloat(p.pago_tarjeta || 0);
-            totalTrf += parseFloat(p.pago_transferencia || 0);
+            totalEf += this.roundMoney(p.pago_efectivo);
+            totalTar += this.roundMoney(p.pago_tarjeta);
+            totalTrf += this.roundMoney(p.pago_transferencia);
         });
+        totalEf = this.roundMoney(totalEf);
+        totalTar = this.roundMoney(totalTar);
+        totalTrf = this.roundMoney(totalTrf);
 
-        const { data: gastos } = await sb.from('gastos_caja').select('monto').eq('turno_id', turnoId);
+        // 3. Calcular gastos del turno (abortando si hay error de red/BD)
+        const { data: gastos, error: errGas } = await sb
+            .from('gastos_caja')
+            .select('id, monto')
+            .eq('turno_id', turnoId);
+
+        if (errGas) {
+            return { success: false, error: `No se pudieron consultar los gastos del turno: ${errGas.message}` };
+        }
+
         let totalGastos = 0;
-        (gastos || []).forEach(g => { totalGastos += parseFloat(g.monto || 0); });
+        (gastos || []).forEach(g => { totalGastos += this.roundMoney(g.monto); });
+        totalGastos = this.roundMoney(totalGastos);
 
-        const { data: turno } = await sb.from('turnos_caja').select('monto_inicial').eq('id', turnoId).single();
-        const montoInicial = parseFloat(turno?.monto_inicial || 0);
-        const montoEsperado = montoInicial + totalEf - totalGastos;
-        const diferencia = parseFloat(montoDeclarado) - montoEsperado;
+        const montoInicial = this.roundMoney(turno.monto_inicial);
+        const montoEsperado = this.roundMoney(montoInicial + totalEf - totalGastos);
+        const diferencia = this.roundMoney(declRedondeado - montoEsperado);
+        const totalVentas = this.roundMoney(totalEf + totalTar + totalTrf);
 
-        const { error } = await sb.from('turnos_caja').update({
-            fecha_cierre: new Date().toISOString(),
-            ventas_efectivo: totalEf,
-            ventas_tarjeta: totalTar,
-            ventas_transferencia: totalTrf,
-            total_gastos: totalGastos,
-            monto_declarado: parseFloat(montoDeclarado),
-            diferencia: diferencia,
-            estado: 'cerrada'
-        }).eq('id', turnoId);
+        // 4. Actualizar atómicamente solo si sigue en estado 'abierta'
+        const { data: actualizado, error: errUpd } = await sb
+            .from('turnos_caja')
+            .update({
+                fecha_cierre: new Date().toISOString(),
+                ventas_efectivo: totalEf,
+                ventas_tarjeta: totalTar,
+                ventas_transferencia: totalTrf,
+                total_gastos: totalGastos,
+                monto_declarado: declRedondeado,
+                diferencia: diferencia,
+                estado: 'cerrada'
+            })
+            .eq('id', turnoId)
+            .eq('estado', 'abierta')
+            .select('id')
+            .maybeSingle();
 
-        if (error) return { success: false, error: error.message };
-        return { success: true, diferencia, totalEf, totalTar, totalTrf, totalGastos, montoEsperado };
+        if (errUpd) return { success: false, error: errUpd.message };
+        if (!actualizado) {
+            return { success: false, error: 'El turno ya fue cerrado desde otro dispositivo o pestaña' };
+        }
+
+        return {
+            success: true,
+            turnoId,
+            montoInicial,
+            diferencia,
+            totalEf,
+            totalTar,
+            totalTrf,
+            totalVentas,
+            totalGastos,
+            montoEsperado,
+            montoDeclarado: declRedondeado,
+            cantidadPedidos: (pedidos || []).length
+        };
     },
 
     async registrarGasto(monto, descripcion, turnoId) {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
 
+        const montoNum = parseFloat(monto);
+        if (!Number.isFinite(montoNum) || montoNum <= 0) {
+            return { success: false, error: 'El monto del gasto debe ser mayor a 0' };
+        }
+        const descLimpia = String(descripcion || '').trim();
+        if (!descLimpia) {
+            return { success: false, error: 'La descripción del gasto es obligatoria' };
+        }
+
+        // Confirmar que el turno siga abierto
+        const { data: turno, error: errTurno } = await sb
+            .from('turnos_caja')
+            .select('id, estado')
+            .eq('id', turnoId)
+            .single();
+
+        if (errTurno || !turno || turno.estado !== 'abierta') {
+            return { success: false, error: 'No se puede registrar el gasto: el turno de caja no está abierto' };
+        }
+
         const { error } = await sb.from('gastos_caja').insert({
             turno_id: turnoId,
-            monto: parseFloat(monto),
-            descripcion: descripcion.trim()
+            monto: this.roundMoney(montoNum),
+            descripcion: descLimpia
         });
 
         if (error) return { success: false, error: error.message };
@@ -1211,28 +1480,79 @@ const DB = {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
 
+        // 1. Verificar que existe un turno activo en BD (nunca cobrar con turno_id = null)
         const turno = await this.obtenerTurnoActivo();
+        if (!turno) {
+            return { success: false, error: 'No hay un turno de caja abierto. Abre un turno antes de registrar cobros.' };
+        }
+
+        // 2. Verificar montos válidos (no negativos)
+        const ef = this.roundMoney(datosPago.pago_efectivo);
+        const tar = this.roundMoney(datosPago.pago_tarjeta);
+        const trf = this.roundMoney(datosPago.pago_transferencia);
+
+        if (ef < 0 || tar < 0 || trf < 0) {
+            return { success: false, error: 'Los montos de pago no pueden ser negativos.' };
+        }
+
+        // 3. Verificar estado y total actual del pedido en BD (evita doble cobro y cobro desactualizado)
+        const { data: pedActual, error: errPed } = await sb
+            .from('pedidos')
+            .select('id, estado, total, mesa_id')
+            .eq('id', pedidoId)
+            .single();
+
+        if (errPed || !pedActual) {
+            return { success: false, error: 'No se encontró el pedido para registrar el pago.' };
+        }
+        if (pedActual.estado === 'pagado') {
+            return { success: false, error: `El Pedido #${pedidoId} ya fue cobrado previamente.` };
+        }
+        if (pedActual.estado === 'cancelado') {
+            return { success: false, error: `El Pedido #${pedidoId} está cancelado y no puede cobrarse.` };
+        }
+
+        const totalBD = this.roundMoney(pedActual.total);
+        const sumaPagos = this.roundMoney(ef + tar + trf);
+        if (Math.abs(sumaPagos - totalBD) > 0.01) {
+            return {
+                success: false,
+                code: 'TOTAL_MISMATCH',
+                totalActual: totalBD,
+                error: `El total del Pedido #${pedidoId} cambió en el sistema (actual: $${totalBD.toLocaleString('es-CO')}). Se actualizará la comanda para que confirmes el monto correcto.`
+            };
+        }
 
         const payload = {
             estado: 'pagado',
             metodo_pago: datosPago.metodo_pago || 'efectivo',
-            pago_efectivo: parseFloat(datosPago.pago_efectivo || 0),
-            pago_tarjeta: parseFloat(datosPago.pago_tarjeta || 0),
-            pago_transferencia: parseFloat(datosPago.pago_transferencia || 0),
-            turno_id: turno ? turno.id : null,
+            pago_efectivo: ef,
+            pago_tarjeta: tar,
+            pago_transferencia: trf,
+            turno_id: turno.id,
             actualizado_en: new Date().toISOString()
         };
 
-        const { error } = await sb.from('pedidos').update(payload).eq('id', pedidoId);
-        if (error) return { success: false, error: error.message };
+        // 4. Actualización con guard de estado para evitar doble cobro concurrente
+        const { data: pagado, error } = await sb
+            .from('pedidos')
+            .update(payload)
+            .eq('id', pedidoId)
+            .in('estado', ['abierto', 'en_preparacion', 'servido'])
+            .select('id')
+            .maybeSingle();
 
-        // Liberar mesa si aplica
-        const { data: ped } = await sb.from('pedidos').select('mesa_id').eq('id', pedidoId).single();
-        if (ped && ped.mesa_id) {
-            await sb.from('mesas').update({ estado: 'disponible' }).eq('id', ped.mesa_id);
+        if (error) return { success: false, error: error.message };
+        if (!pagado) {
+            return { success: false, error: `El Pedido #${pedidoId} ya fue cobrado o modificado desde otro dispositivo.` };
         }
 
-        return { success: true };
+        // Liberar mesa si aplica
+        if (pedActual.mesa_id) {
+            await sb.from('mesas').update({ estado: 'disponible' }).eq('id', pedActual.mesa_id);
+        }
+
+        return { success: true, turno_id: turno.id };
     },
 
     // -------------------------------------------------------------
@@ -1458,8 +1778,10 @@ const DB = {
             .eq('estado', 'pagado')
             .order('id', { ascending: false });
 
-        if (fechaInicio) query = query.gte('creado_en', fechaInicio + 'T00:00:00');
-        if (fechaFin) query = query.lte('creado_en', fechaFin + 'T23:59:59');
+        const inicioIso = this.rangoLocalAIso(fechaInicio, false);
+        const finIso = this.rangoLocalAIso(fechaFin, true);
+        if (inicioIso) query = query.gte('actualizado_en', inicioIso);
+        if (finIso) query = query.lte('actualizado_en', finIso);
 
         const { data, error } = await query;
         return error ? [] : (data || []);
@@ -1474,16 +1796,16 @@ const DB = {
             const [y, m] = filtroMes.split('-');
             const year = parseInt(y);
             const month = parseInt(m);
-            fechaIni = `${year}-${String(month).padStart(2, '0')}-01T00:00:00`;
             const lastDay = new Date(year, month, 0).getDate();
-            fechaFin = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59`;
+            fechaIni = new Date(year, month - 1, 1, 0, 0, 0, 0).toISOString();
+            fechaFin = new Date(year, month - 1, lastDay, 23, 59, 59, 999).toISOString();
         } else {
             const now = new Date();
             const year = now.getFullYear();
             const month = now.getMonth() + 1;
-            fechaIni = `${year}-${String(month).padStart(2, '0')}-01T00:00:00`;
             const lastDay = new Date(year, month, 0).getDate();
-            fechaFin = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59`;
+            fechaIni = new Date(year, month - 1, 1, 0, 0, 0, 0).toISOString();
+            fechaFin = new Date(year, month - 1, lastDay, 23, 59, 59, 999).toISOString();
         }
 
         const { data, error } = await sb
@@ -1491,11 +1813,11 @@ const DB = {
             .select(`
                 id, cantidad, precio_unitario, subtotal, sabores, notas, producto_id,
                 productos ( id, nombre, precio, categorias ( nombre ) ),
-                pedidos!inner ( id, estado, creado_en )
+                pedidos!inner ( id, estado, creado_en, actualizado_en )
             `)
             .eq('pedidos.estado', 'pagado')
-            .gte('pedidos.creado_en', fechaIni)
-            .lte('pedidos.creado_en', fechaFin);
+            .gte('pedidos.actualizado_en', fechaIni)
+            .lte('pedidos.actualizado_en', fechaFin);
 
         if (error) {
             console.error('Error obteniendo productos más vendidos:', error);

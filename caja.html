@@ -39,6 +39,59 @@
                     </div>
                 </div>
 
+                <!-- RESUMEN EN VIVO DEL TURNO (ARQUEO ASISTIDO) -->
+                <div id="resumenTurnoBar" class="d-none mb-3">
+                    <div class="card border-0 shadow-sm rounded-4 bg-white">
+                        <div class="card-body p-2.5 p-md-3">
+                            <div class="row g-2 align-items-center text-center text-md-start">
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <div class="p-2 rounded-3 bg-light h-100">
+                                        <span class="d-block text-secondary fw-semibold text-uppercase" style="font-size: 0.68rem;">Base Inicial</span>
+                                        <strong class="fs-6 text-dark" id="kpiTurnoBase">$ 0</strong>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <div class="p-2 rounded-3 bg-success-subtle h-100">
+                                        <span class="d-block text-success fw-semibold text-uppercase" style="font-size: 0.68rem;">Ventas Efectivo (+)</span>
+                                        <strong class="fs-6 text-success" id="kpiTurnoEfectivo">$ 0</strong>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <div class="p-2 rounded-3 bg-danger-subtle h-100" style="cursor: pointer;" onclick="abrirModalListaGastos()" title="Clic para ver el detalle de gastos del turno">
+                                        <span class="d-block text-danger fw-semibold text-uppercase" style="font-size: 0.68rem;">
+                                            Gastos (-) <i class="fa-solid fa-eye ms-1"></i>
+                                        </span>
+                                        <strong class="fs-6 text-danger" id="kpiTurnoGastos">$ 0</strong>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <div class="p-2 rounded-3 bg-dark text-white h-100">
+                                        <span class="d-block text-white-50 fw-semibold text-uppercase" style="font-size: 0.68rem;">Esperado Gaveta</span>
+                                        <strong class="fs-6 text-white" id="kpiTurnoEsperado">$ 0</strong>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <div class="p-2 rounded-3 bg-primary-subtle h-100">
+                                        <span class="d-block text-primary fw-semibold text-uppercase" style="font-size: 0.68rem;">Tarj. / Transf.</span>
+                                        <strong class="fs-6 text-primary" id="kpiTurnoDigital">$ 0</strong>
+                                        <small class="d-block text-secondary" id="kpiTurnoDigitalDetalle" style="font-size: 0.68rem;">T: $0 | Q: $0</small>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-sm-4 col-lg-2">
+                                    <div class="p-2 rounded-3 bg-light border h-100">
+                                        <span class="d-block text-secondary fw-semibold text-uppercase" style="font-size: 0.68rem;">Total Ventas</span>
+                                        <strong class="fs-6 text-dark" id="kpiTurnoTotalVentas">$ 0</strong>
+                                        <small class="d-block text-muted" id="kpiTurnoCantPedidos" style="font-size: 0.68rem;">0 cobros</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Banner Informativo cuando Caja está Cerrada -->
+                <div id="bannerEstadoTurno" class="mb-3"></div>
+
                 <!-- CONTENEDOR PRINCIPAL: Lista Izquierda + Panel de Cobro Derecho -->
                 <div class="row g-4">
                     <!-- Columna Izquierda: Filtros y Comandas por Cobrar -->
@@ -105,10 +158,19 @@
                                             <small class="text-secondary" id="panelCobroSubheader" style="font-size: 0.78rem;">Atendido por: --</small>
                                         </div>
                                     </div>
-                                    <button type="button" class="btn btn-sm btn-outline-primary px-3 py-1.5 rounded-3 fw-bold bg-white shadow-sm d-flex align-items-center gap-1.5" onclick="imprimirPrecuentaDesdePanel()" title="Imprimir Precuenta">
-                                        <i class="fa-solid fa-receipt"></i>
-                                        <span>Precuenta</span>
-                                    </button>
+                                    <div class="d-flex flex-wrap align-items-center gap-1.5">
+                                        <button type="button" class="btn btn-sm btn-warning text-dark px-2.5 py-1.5 rounded-3 fw-bold shadow-sm d-flex align-items-center gap-1" onclick="reimprimirComandaDesdePanel()" title="Reimprimir Comanda de Cocina">
+                                            <i class="fa-solid fa-fire-burner"></i>
+                                            <span class="d-none d-sm-inline">Comanda</span>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary px-2.5 py-1.5 rounded-3 fw-bold bg-white shadow-sm d-flex align-items-center gap-1" onclick="imprimirPrecuentaDesdePanel()" title="Imprimir Precuenta con precios para el cliente">
+                                            <i class="fa-solid fa-receipt"></i>
+                                            <span class="d-none d-sm-inline">Precuenta</span>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger px-2.5 py-1.5 rounded-3 fw-bold bg-white shadow-sm d-flex align-items-center gap-1" onclick="cancelarPedidoDesdePanel()" title="Eliminar cuenta activa (no aparecerá en el cuadre de caja)">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <!-- Cuerpo Scrolleable con Total y Métodos -->
@@ -283,7 +345,7 @@
                 </div>
                 <div class="modal-footer bg-light p-3 border-top">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-primary fw-semibold px-4" onclick="confirmarAperturaCaja()">Abrir Turno</button>
+                    <button type="button" class="btn btn-primary fw-semibold px-4" id="btnConfirmarApertura" onclick="confirmarAperturaCaja()">Abrir Turno</button>
                 </div>
             </div>
         </div>
@@ -302,7 +364,7 @@
                         <label class="form-label small fw-semibold text-secondary">Monto del Gasto</label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text fw-bold">$</span>
-                            <input type="number" class="form-control fw-bold" id="gastoMontoInput" placeholder="Ej: 15000" min="0">
+                            <input type="number" class="form-control fw-bold" id="gastoMontoInput" placeholder="Ej: 15000" min="1">
                         </div>
                     </div>
                     <div class="mb-3">
@@ -312,7 +374,28 @@
                 </div>
                 <div class="modal-footer bg-light p-3 border-top">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-danger fw-semibold px-4" onclick="confirmarGastoCaja()">Registrar Egreso</button>
+                    <button type="button" class="btn btn-danger fw-semibold px-4" id="btnConfirmarGasto" onclick="confirmarGastoCaja()">Registrar Egreso</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL LISTADO DE GASTOS DEL TURNO -->
+    <div class="modal fade" id="modalListaGastos" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+                <div class="modal-header bg-light p-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark"><i class="fa-solid fa-receipt me-2 text-danger"></i> Gastos del Turno Actual</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div id="listaGastosTurnoBody">
+                        <p class="text-muted text-center py-3 mb-0">Sin gastos registrados en este turno.</p>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3 border-top d-flex justify-content-between align-items-center">
+                    <span class="fw-bold text-danger">Total Gastos: <span id="lblTotalGastosModal">$ 0</span></span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
                 </div>
             </div>
         </div>
@@ -327,18 +410,64 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4">
-                    <p class="text-muted small mb-3">Cuenta el dinero físico total en la gaveta e ingrésalo a continuación para calcular el cuadre de caja:</p>
-                    <div class="mb-3">
+                    <!-- Alerta de cuentas abiertas (si aplica) -->
+                    <div id="alertaCuentasAbiertasCierre" class="alert alert-warning d-none py-2 px-3 small mb-3"></div>
+
+                    <!-- Resumen del Arqueo Asistido -->
+                    <div class="p-3 rounded-3 bg-light border mb-3 small">
+                        <div class="fw-bold text-dark mb-2 d-flex justify-content-between align-items-center">
+                            <span><i class="fa-solid fa-calculator me-1 text-primary"></i> Resumen del Turno</span>
+                            <span class="badge bg-secondary-subtle text-secondary" id="cierreCantPedidosBadge">0 cobros</span>
+                        </div>
+                        <div class="d-flex justify-content-between py-1">
+                            <span class="text-secondary">Base Inicial:</span>
+                            <strong id="cierreResumenBase">$ 0</strong>
+                        </div>
+                        <div class="d-flex justify-content-between py-1">
+                            <span class="text-secondary">Ventas Efectivo (+):</span>
+                            <strong class="text-success" id="cierreResumenEf">$ 0</strong>
+                        </div>
+                        <div class="d-flex justify-content-between py-1">
+                            <span class="text-secondary">Gastos Menores (-):</span>
+                            <strong class="text-danger" id="cierreResumenGastos">$ 0</strong>
+                        </div>
+                        <div class="d-flex justify-content-between py-1.5 mt-1 border-top fw-bold fs-6">
+                            <span>Efectivo Esperado en Gaveta:</span>
+                            <span class="text-dark" id="cierreResumenEsperado">$ 0</span>
+                        </div>
+                        <div class="border-top mt-2 pt-2 text-secondary">
+                            <div class="d-flex justify-content-between py-0.5">
+                                <span>Ventas Tarjeta (Datáfono):</span>
+                                <strong class="text-primary" id="cierreResumenTar">$ 0</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-0.5">
+                                <span>Ventas Transferencia / QR:</span>
+                                <strong class="text-info" id="cierreResumenTrf">$ 0</strong>
+                            </div>
+                            <div class="d-flex justify-content-between py-0.5 fw-bold text-dark">
+                                <span>Total Ventas del Turno:</span>
+                                <span id="cierreResumenTotalVentas">$ 0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="text-muted small mb-2">Cuenta el dinero físico total en la gaveta e ingrésalo a continuación:</p>
+                    <div class="mb-2">
                         <label class="form-label small fw-semibold text-secondary">Efectivo Total en Gaveta (Declarado)</label>
                         <div class="input-group input-group-lg">
                             <span class="input-group-text fw-bold">$</span>
-                            <input type="number" class="form-control fw-bold" id="montoDeclaradoInput" placeholder="0" min="0">
+                            <input type="number" class="form-control fw-bold" id="montoDeclaradoInput" placeholder="Ingresa el monto contado" min="0" oninput="actualizarPrevisualizacionCierre()">
                         </div>
+                    </div>
+
+                    <div id="previewDiferenciaCierre" class="p-2.5 rounded-3 bg-light border d-flex justify-content-between align-items-center small d-none">
+                        <span class="fw-semibold text-secondary">Diferencia estimada:</span>
+                        <strong id="lblPreviewDiferenciaCierre">$ 0</strong>
                     </div>
                 </div>
                 <div class="modal-footer bg-light p-3 border-top">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-warning fw-semibold px-4" onclick="confirmarCierreCaja()">Cerrar y Cuadrar Caja</button>
+                    <button type="button" class="btn btn-warning fw-semibold px-4" id="btnConfirmarCierreCaja" onclick="confirmarCierreCaja()">Cerrar y Cuadrar Caja</button>
                 </div>
             </div>
         </div>
@@ -351,9 +480,9 @@
     <script src="config.js?v=1.2"></script>
     <script src="js/supabaseClient.js?v=1.2"></script>
     <script src="js/auth.js?v=1.2"></script>
-    <script src="js/db.js?v=1.2"></script>
-    <script src="js/printStation.js?v=1.0"></script>
-    <script src="js/ui.js?v=1.2"></script>
-    <script src="js/caja.js?v=1.2"></script>
+    <script src="js/db.js?v=1.4"></script>
+    <script src="js/printStation.js?v=1.4"></script>
+    <script src="js/ui.js?v=1.4"></script>
+    <script src="js/caja.js?v=1.4"></script>
 </body>
 </html>

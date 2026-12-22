@@ -29,7 +29,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 async function cargarMetricasDashboard() {
     const sb = window.getSupabase();
-    const hoyStr = new Date().toISOString().split('T')[0];
+    const ahora = new Date();
+    const inicioHoyIso = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0).toISOString();
+    const finHoyIso = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59, 999).toISOString();
 
     let totalVentas = 0;
     let pedidosCocinaCount = 0;
@@ -39,23 +41,27 @@ async function cargarMetricasDashboard() {
     let ventasEfectivo = 0, ventasTarjeta = 0, ventasTrf = 0;
 
     if (sb) {
-        // Ventas de hoy
-        const { data: pedidosHoy } = await sb
+        // Ventas pagadas hoy (según hora local, para evitar desfase UTC después de las 7 PM)
+        const { data: pedidosPagadosHoy } = await sb
             .from('pedidos')
             .select('total, estado, metodo_pago, pago_efectivo, pago_tarjeta, pago_transferencia')
-            .gte('creado_en', hoyStr + 'T00:00:00');
+            .eq('estado', 'pagado')
+            .gte('actualizado_en', inicioHoyIso)
+            .lte('actualizado_en', finHoyIso);
 
-        (pedidosHoy || []).forEach(p => {
-            if (p.estado === 'pagado') {
-                totalVentas += parseFloat(p.total || 0);
-                ventasEfectivo += parseFloat(p.pago_efectivo || 0);
-                ventasTarjeta += parseFloat(p.pago_tarjeta || 0);
-                ventasTrf += parseFloat(p.pago_transferencia || 0);
-            }
-            if (['abierto', 'en_preparacion'].includes(p.estado)) {
-                pedidosCocinaCount++;
-            }
+        (pedidosPagadosHoy || []).forEach(p => {
+            totalVentas += parseFloat(p.total || 0);
+            ventasEfectivo += parseFloat(p.pago_efectivo || 0);
+            ventasTarjeta += parseFloat(p.pago_tarjeta || 0);
+            ventasTrf += parseFloat(p.pago_transferencia || 0);
         });
+
+        // Pedidos actualmente en cocina (sin importar cuándo se abrieron)
+        const { count: cocinaCount } = await sb
+            .from('pedidos')
+            .select('id', { count: 'exact', head: true })
+            .in('estado', ['abierto', 'en_preparacion']);
+        pedidosCocinaCount = cocinaCount || 0;
 
         // Mesas
         const { data: mesas } = await sb.from('mesas').select('estado').eq('activo', true);

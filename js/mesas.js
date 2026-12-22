@@ -349,7 +349,8 @@ function abrirModalMesa(m) {
 
     // Resumen de Cuenta Activa si la mesa está ocupada
     const boxCuenta = document.getElementById('modalMesaCuentaActivaBox');
-    const btnPrecuenta = document.getElementById('btnModalPrecuenta');
+    const grupoImpresion = document.getElementById('grupoImpresionMesa');
+    const btnCancelarPed = document.getElementById('btnModalCancelarPedido');
 
     if (m.estado === 'ocupada' && m.pedido_activo_id) {
         if (boxCuenta) {
@@ -362,15 +363,23 @@ function abrirModalMesa(m) {
             if (txtTiempo) txtTiempo.innerHTML = `<i class="fa-regular fa-clock me-1"></i> Hace ${m.pedido_activo_minutos || 0} min`;
             if (txtTotal) txtTotal.textContent = `${MONEDA} ${numberFormat(m.pedido_activo_total || 0)}`;
         }
-        if (btnPrecuenta) {
-            btnPrecuenta.classList.remove('d-none');
-            btnPrecuenta.classList.add('d-flex');
+        if (grupoImpresion) {
+            grupoImpresion.classList.remove('d-none');
+            grupoImpresion.classList.add('d-flex');
+        }
+        if (btnCancelarPed) {
+            btnCancelarPed.classList.remove('d-none');
+            btnCancelarPed.classList.add('d-flex');
         }
     } else {
         if (boxCuenta) boxCuenta.classList.add('d-none');
-        if (btnPrecuenta) {
-            btnPrecuenta.classList.add('d-none');
-            btnPrecuenta.classList.remove('d-flex');
+        if (grupoImpresion) {
+            grupoImpresion.classList.add('d-none');
+            grupoImpresion.classList.remove('d-flex');
+        }
+        if (btnCancelarPed) {
+            btnCancelarPed.classList.add('d-none');
+            btnCancelarPed.classList.remove('d-flex');
         }
     }
 
@@ -425,14 +434,35 @@ function imprimirPrecuentaDesdeModal() {
         posAlert('Esta mesa no tiene una orden activa para generar la precuenta.');
         return;
     }
+    UI.imprimirPrecuentaPedido(mesaSeleccionada.pedido_activo_id);
+}
 
-    const pedidoId = mesaSeleccionada.pedido_activo_id;
-    if (window.PrintStation) {
-        PrintStation.enviarPrecuenta(pedidoId);
+function reimprimirComandaDesdeModal() {
+    if (!mesaSeleccionada || !mesaSeleccionada.pedido_activo_id) {
+        posAlert('Esta mesa no tiene una orden activa para reimprimir comanda.');
         return;
     }
-    const url = `imprimir_precuenta.html?id=${pedidoId}&auto=true`;
-    window.open(url, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    UI.reimprimirComandaInteractiva(mesaSeleccionada.pedido_activo_id);
+}
+
+async function cancelarPedidoDesdeModalMesa() {
+    if (!mesaSeleccionada || !mesaSeleccionada.pedido_activo_id) {
+        posAlert('Esta mesa no tiene una cuenta activa para eliminar.');
+        return;
+    }
+
+    const pedido = {
+        id: mesaSeleccionada.pedido_activo_id,
+        tipo_pedido: 'mesa',
+        mesa_numero: mesaSeleccionada.numero,
+        total: mesaSeleccionada.pedido_activo_total || 0
+    };
+
+    bootstrap.Modal.getInstance(document.getElementById('modalAccionMesa'))?.hide();
+
+    await UI.confirmarYCancelarPedido(pedido, async () => {
+        await cargarMesas(false);
+    });
 }
 
 async function alternarReservaDirecta(id) {

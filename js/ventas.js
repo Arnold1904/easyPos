@@ -181,11 +181,12 @@ function renderizarPaginaVentas(pagina) {
 
     let html = '';
     ventasPagina.forEach(v => {
-        // Formateo de Hora
+        // Formateo de Hora (usa fecha de cobro/actualización para coincidir con el filtro diario)
         let horaStr = '--:--';
-        if (v.creado_en) {
-            const dateObj = new Date(v.creado_en);
-            horaStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const fechaCobro = v.actualizado_en || v.creado_en;
+        if (fechaCobro) {
+            const dateObj = new Date(fechaCobro);
+            horaStr = dateObj.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
         }
 
         // Columna Mesa / Tipo
@@ -636,44 +637,209 @@ async function cargarHistorialTurnos() {
     const tbody = document.getElementById('tablaTurnosBody');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando turnos...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando turnos...</td></tr>';
 
-    const turnos = await DB.obtenerTurnosHistorial();
+    const turnos = await DB.obtenerTurnosHistorial(50);
 
     if (turnos.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No hay turnos registrados</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No hay turnos registrados</td></tr>';
         return;
+    }
+
+    // Para turnos abiertos, calcular totales reales en vivo en vez de mostrar $0 estáticos
+    const detallesAbiertos = {};
+    for (const t of turnos) {
+        if (t.estado === 'abierta') {
+            const det = await DB.obtenerDetalleTurno(t.id);
+            if (det) detallesAbiertos[t.id] = det;
+        }
     }
 
     let html = '';
     turnos.forEach(t => {
         const isAbierta = (t.estado === 'abierta');
-        const fApertura = new Date(t.fecha_apertura).toLocaleString();
-        const fCierre = t.fecha_cierre ? new Date(t.fecha_cierre).toLocaleString() : '<span class="badge bg-success">En Curso</span>';
+        const detVivo = detallesAbiertos[t.id] || null;
 
-        let badgeDif = '-';
+        const cajero = t.usuarios?.nombre || 'Sin asignar';
+        const fApertura = t.fecha_apertura ? new Date(t.fecha_apertura).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : '--';
+        const fCierre = t.fecha_cierre
+            ? new Date(t.fecha_cierre).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })
+            : '<span class="badge bg-success">En Curso</span>';
+
+        const base = DB.roundMoney(detVivo ? detVivo.montoBase : t.monto_inicial);
+        const ef = DB.roundMoney(detVivo ? detVivo.ventasEf : t.ventas_efectivo);
+        const tar = DB.roundMoney(detVivo ? detVivo.ventasTar : t.ventas_tarjeta);
+        const trf = DB.roundMoney(detVivo ? detVivo.ventasTrf : t.ventas_transferencia);
+        const gastos = DB.roundMoney(detVivo ? detVivo.gastosTotal : t.total_gastos);
+        const totalVentas = DB.roundMoney(ef + tar + trf);
+        const esperado = DB.roundMoney(base + ef - gastos);
+        const declarado = isAbierta ? null : DB.roundMoney(t.monto_declarado);
+
+        let badgeDif = '<span class="badge bg-secondary-subtle text-secondary">Pendiente</span>';
         if (!isAbierta) {
-            const dif = parseFloat(t.diferencia || 0);
-            if (dif === 0) badgeDif = '<span class="badge bg-success-subtle text-success">Exacto (0)</span>';
-            else if (dif > 0) badgeDif = `<span class="badge bg-success-subtle text-success">+${numberFormat(dif)}</span>`;
-            else badgeDif = `<span class="badge bg-danger-subtle text-danger">${numberFormat(dif)}</span>`;
+            const dif = DB.roundMoney(t.diferencia);
+            if (Math.abs(dif) < 0.01) {
+                badgeDif = '<span class="badge bg-success-subtle text-success border border-success-subtle">Exacto ($0)</span>';
+            } else if (dif > 0) {
+                badgeDif = `<span class="badge bg-success-subtle text-success border border-success-subtle">+${MONEDA} ${numberFormat(dif)}</span>`;
+            } else {
+                badgeDif = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle">-${MONEDA} ${numberFormat(Math.abs(dif))}</span>`;
+            }
         }
+
+        const esperadoDeclaradoHtml = isAbierta
+            ? `<div><span class="text-secondary">Esp:</span> <strong>${MONEDA} ${numberFormat(esperado)}</strong></div><small class="text-muted">En curso</small>`
+            : `<div><span class="text-secondary">Esp:</span> <strong>${MONEDA} ${numberFormat(esperado)}</strong></div><div><span class="text-secondary">Dec:</span> <strong>${MONEDA} ${numberFormat(declarado)}</strong></div>`;
 
         html += `
             <tr>
-                <td><strong>#${t.id}</strong></td>
-                <td>${fApertura}</td>
-                <td>${fCierre}</td>
-                <td>${MONEDA} ${numberFormat(t.monto_inicial)}</td>
-                <td>${MONEDA} ${numberFormat(t.ventas_efectivo)}</td>
-                <td>${MONEDA} ${numberFormat(t.total_gastos)}</td>
+                <td class="ps-3">
+                    <strong>#${t.id}</strong>
+                    ${isAbierta ? '<div><span class="badge bg-success-subtle text-success" style="font-size: 0.68rem;">Abierta</span></div>' : ''}
+                </td>
+                <td><span class="fw-semibold text-dark">${escapeHtml(cajero)}</span></td>
+                <td>
+                    <div><small class="text-muted">Ap:</small> ${fApertura}</div>
+                    <div><small class="text-muted">Ci:</small> ${fCierre}</div>
+                </td>
+                <td>${MONEDA} ${numberFormat(base)}</td>
+                <td class="text-success fw-semibold">${MONEDA} ${numberFormat(ef)}</td>
+                <td>
+                    <div style="font-size: 0.78rem;">Tar: <strong>${MONEDA} ${numberFormat(tar)}</strong></div>
+                    <div style="font-size: 0.78rem;">QR: <strong>${MONEDA} ${numberFormat(trf)}</strong></div>
+                </td>
+                <td><strong class="text-dark">${MONEDA} ${numberFormat(totalVentas)}</strong></td>
+                <td class="text-danger fw-semibold">${MONEDA} ${numberFormat(gastos)}</td>
+                <td>${esperadoDeclaradoHtml}</td>
                 <td>${badgeDif}</td>
-                <td class="text-end">
-                    ${!isAbierta ? `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="window.open('imprimir_cuadre.html?id=${t.id}', '_blank', 'width=400,height=600')"><i class="fa-solid fa-print"></i></button>` : ''}
+                <td class="text-end pe-3 text-nowrap">
+                    <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 me-1" onclick="verDetalleTurnoModal(${t.id})" title="Ver detalle y gastos del turno">
+                        <i class="fa-solid fa-eye"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="window.open('imprimir_cuadre.html?id=${t.id}', 'cuadre_${t.id}', 'width=420,height=680,scrollbars=yes')" title="Imprimir comprobante de cuadre">
+                        <i class="fa-solid fa-print"></i>
+                    </button>
                 </td>
             </tr>
         `;
     });
 
     tbody.innerHTML = html;
+}
+
+async function verDetalleTurnoModal(turnoId) {
+    const modalEl = document.getElementById('modalDetalleTurno');
+    const titulo = document.getElementById('modalDetalleTurnoTitulo');
+    const body = document.getElementById('modalDetalleTurnoBody');
+    const btnPrint = document.getElementById('btnImprimirDesdeDetalleTurno');
+    if (!modalEl || !body) return;
+
+    if (titulo) {
+        titulo.innerHTML = `<i class="fa-solid fa-file-invoice-dollar me-2 text-primary"></i> Detalle del Turno #${turnoId}`;
+    }
+    body.innerHTML = '<div class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando detalle...</div>';
+    if (btnPrint) {
+        btnPrint.onclick = () => window.open(`imprimir_cuadre.html?id=${turnoId}`, `cuadre_${turnoId}`, 'width=420,height=680,scrollbars=yes');
+    }
+
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+    const det = await DB.obtenerDetalleTurno(turnoId);
+    if (!det) {
+        body.innerHTML = '<div class="alert alert-danger mb-0">No se pudo cargar el detalle de este turno.</div>';
+        return;
+    }
+
+    const t = det.turno;
+    const isAbierta = t.estado === 'abierta';
+    const cajero = t.usuarios?.nombre || 'Sin asignar';
+    const fAp = t.fecha_apertura ? new Date(t.fecha_apertura).toLocaleString('es-CO') : '--';
+    const fCi = t.fecha_cierre ? new Date(t.fecha_cierre).toLocaleString('es-CO') : 'En curso';
+
+    let alertaInconsistencia = '';
+    if (det.inconsistenciasPago > 0) {
+        alertaInconsistencia = `
+            <div class="alert alert-warning py-2 px-3 small mb-3">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                Se detectaron <b>${det.inconsistenciasPago}</b> pedido(s) pagado(s) donde la suma de métodos de pago no coincide con el total del pedido (posiblemente marcados como pagados sin pasar por Caja anteriormente).
+            </div>
+        `;
+    }
+
+    let difHtml = '<span class="badge bg-secondary">Turno en curso</span>';
+    if (!isAbierta) {
+        if (Math.abs(det.diferencia) < 0.01) {
+            difHtml = '<span class="badge bg-success fs-6">Cuadre Exacto ($ 0)</span>';
+        } else if (det.diferencia > 0) {
+            difHtml = `<span class="badge bg-success fs-6">Sobrante: +${MONEDA} ${numberFormat(det.diferencia)}</span>`;
+        } else {
+            difHtml = `<span class="badge bg-danger fs-6">Faltante: -${MONEDA} ${numberFormat(Math.abs(det.diferencia))}</span>`;
+        }
+    }
+
+    let gastosHtml = '<p class="text-muted small mb-0 text-center py-2">Sin gastos menores registrados en este turno.</p>';
+    if (det.gastos && det.gastos.length > 0) {
+        gastosHtml = '<div class="list-group list-group-flush">';
+        det.gastos.forEach(g => {
+            const fechaGasto = g.creado_en || g.fecha || g.fecha_hora || g.created_at;
+            const hora = fechaGasto
+                ? new Date(fechaGasto).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })
+                : '';
+            gastosHtml += `
+                <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-semibold text-dark small">${escapeHtml(g.descripcion || 'Gasto menor')}</div>
+                        ${hora ? `<small class="text-muted" style="font-size: 0.72rem;">${hora}</small>` : ''}
+                    </div>
+                    <strong class="text-danger">-${MONEDA} ${numberFormat(g.monto)}</strong>
+                </div>
+            `;
+        });
+        gastosHtml += '</div>';
+    }
+
+    body.innerHTML = `
+        ${alertaInconsistencia}
+        <div class="row g-3 mb-3 small">
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 bg-light border h-100">
+                    <div class="fw-bold text-dark mb-2">Información General</div>
+                    <div><span class="text-secondary">Responsable:</span> <strong>${escapeHtml(cajero)}</strong></div>
+                    <div><span class="text-secondary">Apertura:</span> ${fAp}</div>
+                    <div><span class="text-secondary">Cierre:</span> ${fCi}</div>
+                    <div><span class="text-secondary">Cobros registrados:</span> <strong>${det.cantidadPedidos}</strong></div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 bg-light border h-100">
+                    <div class="fw-bold text-dark mb-2">Resumen de Ventas</div>
+                    <div class="d-flex justify-content-between"><span>Efectivo:</span><strong class="text-success">${MONEDA} ${numberFormat(det.ventasEf)}</strong></div>
+                    <div class="d-flex justify-content-between"><span>Tarjeta:</span><strong class="text-primary">${MONEDA} ${numberFormat(det.ventasTar)}</strong></div>
+                    <div class="d-flex justify-content-between"><span>Transferencia / QR:</span><strong class="text-info">${MONEDA} ${numberFormat(det.ventasTrf)}</strong></div>
+                    <div class="d-flex justify-content-between border-top mt-1 pt-1 fw-bold"><span>Total Ventas:</span><span>${MONEDA} ${numberFormat(det.ventasTotal)}</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-3 rounded-3 border bg-white mb-3 small">
+            <div class="fw-bold text-dark mb-2">Arqueo de Efectivo en Gaveta</div>
+            <div class="d-flex justify-content-between py-1"><span>Base Inicial:</span><strong>${MONEDA} ${numberFormat(det.montoBase)}</strong></div>
+            <div class="d-flex justify-content-between py-1"><span>Ventas Efectivo (+):</span><strong class="text-success">${MONEDA} ${numberFormat(det.ventasEf)}</strong></div>
+            <div class="d-flex justify-content-between py-1"><span>Gastos Menores (-):</span><strong class="text-danger">-${MONEDA} ${numberFormat(det.gastosTotal)}</strong></div>
+            <div class="d-flex justify-content-between py-1 border-top fw-bold"><span>Efectivo Esperado:</span><span>${MONEDA} ${numberFormat(det.efectivoEnCaja)}</span></div>
+            ${!isAbierta ? `<div class="d-flex justify-content-between py-1"><span>Efectivo Declarado:</span><strong>${MONEDA} ${numberFormat(det.montoDeclarado)}</strong></div>` : ''}
+            <div class="d-flex justify-content-between align-items-center pt-2 mt-1 border-top">
+                <span class="fw-bold">Resultado del Cuadre:</span>
+                ${difHtml}
+            </div>
+        </div>
+
+        <div class="p-3 rounded-3 border bg-white">
+            <div class="fw-bold text-dark small mb-2 d-flex justify-content-between align-items-center">
+                <span><i class="fa-solid fa-minus-circle text-danger me-1"></i> Desglose de Gastos Menores (${det.gastos.length})</span>
+                <span class="text-danger">${MONEDA} ${numberFormat(det.gastosTotal)}</span>
+            </div>
+            ${gastosHtml}
+        </div>
+    `;
 }

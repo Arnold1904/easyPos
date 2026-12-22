@@ -60,17 +60,17 @@
             background-color: #5b6b7f; /* Pizarra / Gris azulado */
         }
 
-        /* Contenedor del Ticket */
+        /* Contenedor del Ticket (58mm) */
         .ticket {
-            width: 70mm;
+            width: 54mm;
             max-width: 100%;
             background: #ffffff;
-            padding: 10px 10px 10px 8px;
+            padding: 2mm 2.5mm;
             color: #000000;
             box-shadow: 0 4px 20px rgba(0,0,0,0.12);
-            font-size: 13.5px;
+            font-size: 10.5px;
             font-weight: bold;
-            line-height: 1.25;
+            line-height: 1.2;
         }
 
         .text-center { text-align: center; }
@@ -78,120 +78,121 @@
         .fw-bold { font-weight: 900; }
 
         .header-stars {
-            font-size: 16px;
+            font-size: 12px;
             font-weight: 900;
-            letter-spacing: 0.3px;
+            letter-spacing: 0.2px;
             margin-bottom: 2px;
         }
 
         .header-subtext {
-            font-size: 11px;
+            font-size: 8.5px;
             color: #000000;
             font-weight: bold;
             margin-bottom: 2px;
         }
 
         .header-empresa {
-            font-size: 14px;
+            font-size: 11px;
             font-weight: 900;
-            margin-bottom: 5px;
+            margin-bottom: 3px;
+        }
+
+        .ticket-logo {
+            max-width: 28mm;
+            max-height: 16mm;
+            object-fit: contain;
         }
 
         /* Caja de Destino (Mesa / Llevar / Domicilio) */
         .mesa-box {
-            border: 2px solid #000000;
-            padding: 5px 6px;
-            margin: 5px 0 6px 0;
+            border: 1.5px solid #000000;
+            padding: 3px 4px;
+            margin: 3px 0 4px 0;
             text-align: center;
         }
 
         .mesa-text {
-            font-size: 22px;
+            font-size: 15px;
             font-weight: 900;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.3px;
             line-height: 1.05;
         }
 
         /* Sección de Metadatos */
         .meta-section {
-            margin: 4px 0 3px 0;
-            font-size: 13.5px;
+            margin: 3px 0 2px 0;
+            font-size: 9.5px;
             font-weight: bold;
         }
 
         .meta-row {
-            margin-bottom: 2px;
+            margin-bottom: 1.5px;
             word-break: break-word;
-            font-size: 13.5px;
+            font-size: 9.5px;
             font-weight: bold;
-            line-height: 1.25;
+            line-height: 1.2;
         }
 
         /* Líneas divisorias */
         .divider-solid {
-            border-top: 2px solid #000000;
-            margin: 5px 0 4px 0;
+            border-top: 1.5px solid #000000;
+            margin: 4px 0 3px 0;
         }
 
         .table-header {
-            font-size: 13.5px;
+            font-size: 9.5px;
             font-weight: 900;
-            letter-spacing: 0.2px;
             display: flex;
             justify-content: space-between;
-            padding: 2px 0;
+            padding: 1px 0;
         }
 
         .divider-dashed {
-            border-top: 1.5px dashed #000000;
-            margin: 3px 0 5px 0;
+            border-top: 1px dashed #000000;
+            margin: 2px 0 4px 0;
         }
 
         /* Lista de productos */
         .item-row {
-            margin-bottom: 5px;
+            margin-bottom: 4px;
         }
 
         .item-main {
             display: flex;
             justify-content: space-between;
             align-items: baseline;
-            font-size: 14px;
+            font-size: 10.5px;
             font-weight: 900;
-            line-height: 1.25;
+            line-height: 1.2;
         }
 
         .item-name {
             flex: 1;
             padding-right: 4px;
-            font-size: 14px;
+            font-size: 10.5px;
             font-weight: 900;
             word-break: break-word;
         }
 
         .item-subtotal {
-            font-size: 14px;
+            font-size: 10.5px;
             font-weight: 900;
             white-space: nowrap;
-            padding-right: 2px;
         }
 
         .item-unit-price {
-            font-size: 12px;
+            font-size: 9px;
             font-weight: bold;
             margin-top: 1px;
-            margin-left: 8px;
+            margin-left: 4px;
         }
 
         .item-detail-box {
-            background-color: #f1f5f9;
-            border-radius: 4px;
-            padding: 2px 4px;
-            margin-top: 2px;
-            margin-left: 8px;
-            font-size: 12px;
+            margin-top: 1px;
+            margin-left: 4px;
+            font-size: 9px;
             font-weight: bold;
-            line-height: 1.2;
+            line-height: 1.15;
         }
 
         /* Resumen de Totales */
@@ -199,33 +200,27 @@
             display: flex;
             justify-content: space-between;
             margin: 2px 0;
-            font-size: 13.5px;
+            font-size: 10px;
             font-weight: bold;
-            padding-right: 2px;
         }
 
         .total-final {
-            font-size: 17px;
+            font-size: 12.5px;
             font-weight: 900;
-            margin: 4px 0;
-            padding-right: 2px;
+            margin: 3px 0;
         }
 
         .footer-text {
-            font-size: 13.5px;
+            font-size: 9.5px;
             font-weight: 900;
             text-align: center;
-            margin-top: 6px;
+            margin-top: 4px;
         }
 
-        /* Impresión térmica (@media print) */
+        /* Impresión térmica 58mm (@media print) */
         @page {
-            size: 70mm auto;
+            size: 58mm auto;
             margin: 0mm;
-        }
-
-        @page {
-            margin: 0;
         }
 
         @media print {
@@ -255,11 +250,11 @@
             }
 
             .ticket {
-                width: 50mm !important;
-                max-width: 50mm !important;
-                padding: 2mm 4mm 3mm 4mm !important;
+                width: 52mm !important;
+                max-width: 52mm !important;
+                padding: 1.5mm 2mm 2mm 2mm !important;
                 margin: 0 auto !important;
-                font-size: 10.5px !important;
+                font-size: 10px !important;
                 box-shadow: none !important;
                 border: none !important;
                 display: block !important;
@@ -268,11 +263,16 @@
                 page-break-inside: avoid !important;
             }
 
-            .item-detail-box {
-                background-color: #eeeeee !important;
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
-            }
+            .header-stars { font-size: 11.5px !important; }
+            .header-empresa { font-size: 10.5px !important; }
+            .header-subtext { font-size: 8.5px !important; }
+            .mesa-text { font-size: 14.5px !important; }
+            .meta-section, .meta-row, .table-header { font-size: 9.5px !important; }
+            .item-main, .item-name, .item-subtotal { font-size: 10.5px !important; }
+            .item-unit-price, .item-detail-box { font-size: 9px !important; }
+            .total-row { font-size: 10px !important; }
+            .total-final { font-size: 12.5px !important; }
+            .footer-text { font-size: 9.5px !important; }
         }
     </style>
 </head>
@@ -399,8 +399,7 @@
             const anio = d.getFullYear();
             const hora = pad(d.getHours());
             const min = pad(d.getMinutes());
-            const seg = pad(d.getSeconds());
-            return `${dia}/${mes}/${anio}<br>${hora}:${min}:${seg}`;
+            return `${dia}/${mes}/${anio} ${hora}:${min}`;
         }
 
         let printJobIdActual = null;
