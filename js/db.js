@@ -1787,6 +1787,56 @@ const DB = {
         return error ? [] : (data || []);
     },
 
+    async obtenerResumenVentasPeriodo(fechaInicio, fechaFin) {
+        const sb = window.getSupabase();
+        if (!sb) return { pedidos: [], error: null };
+
+        const inicioIso = this.rangoLocalAIso(fechaInicio, false);
+        const finIso = this.rangoLocalAIso(fechaFin, true);
+        const pageSize = 500;
+        let offset = 0;
+        const todosLosPedidos = [];
+
+        try {
+            while (true) {
+                let query = sb
+                    .from('pedidos')
+                    .select(`
+                        id, total, metodo_pago, pago_efectivo, pago_tarjeta, pago_transferencia,
+                        tipo_pedido, cliente_nombre, creado_en, actualizado_en,
+                        mesas ( numero ),
+                        pedido_detalles (
+                            id, cantidad, precio_unitario, subtotal, sabores, notas, producto_id,
+                            productos ( id, nombre, precio, categoria_id, categorias ( id, nombre ) )
+                        )
+                    `)
+                    .eq('estado', 'pagado')
+                    .order('actualizado_en', { ascending: false })
+                    .range(offset, offset + pageSize - 1);
+
+                if (inicioIso) query = query.gte('actualizado_en', inicioIso);
+                if (finIso) query = query.lte('actualizado_en', finIso);
+
+                const { data, error } = await query;
+                if (error) {
+                    console.error('[DB] Error obteniendo resumen de ventas por período:', error);
+                    return { pedidos: todosLosPedidos, error: error.message };
+                }
+
+                const lote = data || [];
+                todosLosPedidos.push(...lote);
+
+                if (lote.length < pageSize) break;
+                offset += pageSize;
+            }
+
+            return { pedidos: todosLosPedidos, error: null };
+        } catch (err) {
+            console.error('[DB] Excepción obteniendo resumen de ventas por período:', err);
+            return { pedidos: todosLosPedidos, error: err.message || 'Error consultando ventas del período' };
+        }
+    },
+
     async obtenerProductosMasVendidos(filtroMes) {
         const sb = window.getSupabase();
         if (!sb) return [];

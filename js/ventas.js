@@ -1,20 +1,111 @@
 /**
  * VENTAS Y REPORTES CONTROLLER (ventas.js)
- * Reporte de ventas diarias con paginación, filtros de fecha
- * y Ranking de Productos Más Vendidos con filtro mensual.
+ * Reporte de ventas diarias con paginación, filtros de fecha,
+ * Análisis por Período (día / rango / mes), conteo de ventas,
+ * Ranking de Productos Más Vendidos y consulta de producto específico.
  */
 
 let vistaActiva = 'ventas'; // 'ventas' | 'mas_vendidos'
 
-// Estado en memoria para Reporte de Ventas
+// Estado en memoria para Reporte de Ventas (tickets diarios)
 let todasLasVentas = [];
 let paginaVentasActual = 1;
 let ventasPorPagina = 10;
 
-// Estado en memoria para Productos Más Vendidos
+// Estado en memoria para Análisis por Período y Productos
+let pedidosPeriodoActual = [];
+let catalogoProductosAnalisis = [];
+let catalogoCategoriasAnalisis = [];
+let catalogosAnalisisCargados = false;
+let analisisCargadoUnaVez = false;
+
+let modoPeriodoAnalisis = 'dia'; // 'dia' | 'rango' | 'mes'
+let presetPeriodoActivo = 'hoy'; // 'hoy' | 'ayer' | '7dias' | 'mes_actual' | 'mes_anterior' | null
+let rangoActivoAnalisis = { inicio: '', fin: '', etiqueta: '' };
+let tabAnalisisActivo = 'productos'; // 'productos' | 'dias'
+
+let resumenGlobalPeriodo = {
+    totalVentas: 0,
+    totalIngresos: 0,
+    totalEfectivo: 0,
+    totalTarjeta: 0,
+    totalTransferencia: 0,
+    totalUnidades: 0,
+    diasConVentas: []
+};
+
 let todosLosProductosVendidos = [];
+let productosFiltradosAnalisis = [];
 let paginaProductosActual = 1;
 let productosPorPagina = 10;
+
+// Helpers de fechas locales (evitan desfases UTC)
+function formatearFechaLocalISO(dateObj) {
+    const yyyy = dateObj.getFullYear();
+    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const dd = String(dateObj.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function sumarDiasLocal(dateObj, dias) {
+    const copia = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+    copia.setDate(copia.getDate() + dias);
+    return copia;
+}
+
+function fechaIsoADateLocal(fechaIso) {
+    if (!fechaIso || !/^\d{4}-\d{2}-\d{2}$/.test(fechaIso)) return null;
+    const [y, m, d] = fechaIso.split('-').map(Number);
+    return new Date(y, m - 1, d);
+}
+
+function formatearFechaLegible(fechaIso, formato = 'largo') {
+    const dt = fechaIsoADateLocal(fechaIso);
+    if (!dt) return fechaIso || '';
+    if (formato === 'corto') {
+        return dt.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+    return dt.toLocaleDateString('es-CO', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function calcularDiasEnRango(fechaIni, fechaFin) {
+    const d1 = fechaIsoADateLocal(fechaIni);
+    const d2 = fechaIsoADateLocal(fechaFin);
+    if (!d1 || !d2) return 1;
+    const diffMs = Math.abs(d2.getTime() - d1.getTime());
+    return Math.floor(diffMs / 86400000) + 1;
+}
+
+function normalizarTextoBusqueda(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function coincideBusquedaInteligente(textoObjetivo, consulta) {
+    const qNorm = normalizarTextoBusqueda(consulta);
+    if (!qNorm) return true;
+    const tNorm = normalizarTextoBusqueda(textoObjetivo);
+    if (tNorm.includes(qNorm)) return true;
+
+    const tokens = qNorm.split(' ').filter(Boolean);
+    return tokens.every(tok => {
+        if (tNorm.includes(tok)) return true;
+        // Tolerancia a plurales comunes en español (ej. "pizzas personales" -> "pizza personal")
+        if (tok.length > 3 && tok.endsWith('es')) {
+            const raizEs = tok.slice(0, -2);
+            if (raizEs.length >= 2 && tNorm.includes(raizEs)) return true;
+        }
+        if (tok.length > 3 && tok.endsWith('s')) {
+            const raizS = tok.slice(0, -1);
+            if (raizS.length >= 2 && tNorm.includes(raizS)) return true;
+        }
+        return false;
+    });
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (!Auth.protegerVista(['admin', 'cajero'])) return;
@@ -34,17 +125,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Renderizar botón de cambio de vista en el Topbar / Navbar
         configurarBotonNavbar();
 
-        // Fechas por defecto: Hoy para ventas, Mes actual para más vendidos
+        // Fechas por defecto: Hoy
         const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-
-        const hoy = `${yyyy}-${mm}-${dd}`;
-        const mesActual = `${yyyy}-${mm}`;
+        const hoy = formatearFechaLocalISO(now);
+        const mesActual = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
         const inputFecha = document.getElementById('filtroFechaVentas');
         if (inputFecha) inputFecha.value = hoy;
+
+        const inputDia = document.getElementById('filtroDiaAnalisis');
+        if (inputDia) inputDia.value = hoy;
+
+        const inputDesde = document.getElementById('filtroDesdeAnalisis');
+        if (inputDesde) inputDesde.value = hoy;
+
+        const inputHasta = document.getElementById('filtroHastaAnalisis');
+        if (inputHasta) inputHasta.value = hoy;
 
         const inputMes = document.getElementById('filtroMesProductos');
         if (inputMes) inputMes.value = mesActual;
@@ -63,9 +159,9 @@ function configurarBotonNavbar() {
 
     slot.classList.remove('d-none');
     slot.innerHTML = `
-        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3" id="btnSwitchVista" onclick="alternarVistaPrincipal()">
-            <i class="fa-solid fa-trophy text-warning"></i>
-            <span id="lblBtnSwitchVista">Productos Más Vendidos</span>
+        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3 text-nowrap" id="btnSwitchVista" onclick="alternarVistaPrincipal()" title="Consultar ventas por día o período y productos más vendidos">
+            <i class="fa-solid fa-chart-pie text-warning"></i>
+            <span id="lblBtnSwitchVista">Resumen y Productos</span>
         </button>
     `;
 }
@@ -86,18 +182,21 @@ function alternarVistaPrincipal(vistaObjetivo = null) {
         if (secVentas) secVentas.classList.add('d-none');
         if (secProds) secProds.classList.remove('d-none');
 
-        if (tituloDisplay) tituloDisplay.textContent = 'Productos Más Vendidos';
+        if (tituloDisplay) tituloDisplay.textContent = 'Resumen y Productos';
 
         if (btnSwitch) {
-            btnSwitch.className = 'btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3';
+            btnSwitch.className = 'btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3 text-nowrap';
             btnSwitch.innerHTML = `
-                <i class="fa-solid fa-chart-line text-success"></i>
-                <span id="lblBtnSwitchVista">Ver Reporte de Ventas</span>
+                <i class="fa-solid fa-receipt text-success"></i>
+                <span id="lblBtnSwitchVista">Ver Tickets Diarios</span>
             `;
         }
 
-        // Cargar datos de productos más vendidos si aún no se han cargado
-        cargarProductosMasVendidos();
+        if (!analisisCargadoUnaVez) {
+            aplicarPresetPeriodo('hoy');
+        } else {
+            cargarAnalisisPeriodo();
+        }
     } else {
         if (secProds) secProds.classList.add('d-none');
         if (secVentas) secVentas.classList.remove('d-none');
@@ -105,10 +204,10 @@ function alternarVistaPrincipal(vistaObjetivo = null) {
         if (tituloDisplay) tituloDisplay.textContent = 'Reporte de Ventas';
 
         if (btnSwitch) {
-            btnSwitch.className = 'btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3';
+            btnSwitch.className = 'btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3 text-nowrap';
             btnSwitch.innerHTML = `
-                <i class="fa-solid fa-trophy text-warning"></i>
-                <span id="lblBtnSwitchVista">Productos Más Vendidos</span>
+                <i class="fa-solid fa-chart-pie text-warning"></i>
+                <span id="lblBtnSwitchVista">Resumen y Productos</span>
             `;
         }
     }
@@ -373,77 +472,419 @@ function abrirReciboVenta(pedidoId) {
 }
 
 // -----------------------------------------------------------------
-// 3. PRODUCTOS MÁS VENDIDOS (FILTRO MENSUAL Y CONTADOR)
+// 3. RESUMEN POR PERÍODO, PRODUCTOS MÁS VENDIDOS Y CONSULTA ESPECÍFICA
 // -----------------------------------------------------------------
-async function cargarProductosMasVendidos() {
-    const inputMes = document.getElementById('filtroMesProductos');
-    const mes = inputMes?.value || '';
-    const tbody = document.getElementById('tablaProductosBody');
+function actualizarBotonesPresetUI() {
+    document.querySelectorAll('#grupoPresetsPeriodo [data-preset]').forEach(btn => {
+        const isAct = btn.getAttribute('data-preset') === presetPeriodoActivo;
+        btn.classList.toggle('active', isAct);
+    });
+}
 
-    if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Calculando ranking de productos...</td></tr>';
-    }
-
-    const detalles = await DB.obtenerProductosMasVendidos(mes);
-
-    // Agrupación de productos: solo productos con ventas > 0
-    const mapaProductos = {};
-    let totalUnidadesMes = 0;
-    let totalIngresosMes = 0;
-
-    (detalles || []).forEach(d => {
-        const cant = parseInt(d.cantidad || 0);
-        if (cant <= 0) return;
-
-        const sub = parseFloat(d.subtotal || (cant * (d.precio_unitario || 0)));
-        const pId = d.producto_id || d.productos?.id || 'sin_id';
-        const pNom = d.productos?.nombre || 'Producto';
-        const pCat = d.productos?.categorias?.nombre || 'General';
-        const pPrec = parseFloat(d.precio_unitario || d.productos?.precio || 0);
-        const pSabores = (d.sabores && String(d.sabores).trim()) ? String(d.sabores).trim() : '';
-
-        // Clave única: combina nombre del producto con los sabores si aplican
-        const clave = pSabores ? `${pId}__${pSabores.toUpperCase()}` : `${pId}`;
-
-        if (!mapaProductos[clave]) {
-            mapaProductos[clave] = {
-                id: pId,
-                nombre: pNom,
-                sabores: pSabores,
-                categoria: pCat,
-                cantidad_total: 0,
-                total_recaudado: 0,
-                precio_unitario: pPrec
-            };
-        }
-
-        mapaProductos[clave].cantidad_total += cant;
-        mapaProductos[clave].total_recaudado += sub;
-        totalUnidadesMes += cant;
-        totalIngresosMes += sub;
+function actualizarBotonesModoUI() {
+    document.querySelectorAll('#grupoModoPeriodo [data-modo]').forEach(btn => {
+        const isAct = btn.getAttribute('data-modo') === modoPeriodoAnalisis;
+        btn.classList.toggle('active', isAct);
     });
 
-    // Convertir a lista y ordenar por mayor cantidad vendida
-    todosLosProductosVendidos = Object.values(mapaProductos);
-    todosLosProductosVendidos.sort((a, b) => {
-        if (b.cantidad_total !== a.cantidad_total) {
-            return b.cantidad_total - a.cantidad_total;
+    const grpDia = document.getElementById('grupoFiltroDia');
+    const grpRango = document.getElementById('grupoFiltroRango');
+    const grpMes = document.getElementById('grupoFiltroMes');
+
+    if (grpDia) grpDia.classList.toggle('d-none', modoPeriodoAnalisis !== 'dia');
+    if (grpRango) grpRango.classList.toggle('d-none', modoPeriodoAnalisis !== 'rango');
+    if (grpMes) grpMes.classList.toggle('d-none', modoPeriodoAnalisis !== 'mes');
+}
+
+function cambiarModoPeriodo(nuevoModo, dispararConsulta = false) {
+    modoPeriodoAnalisis = nuevoModo;
+    presetPeriodoActivo = null;
+    actualizarBotonesModoUI();
+    actualizarBotonesPresetUI();
+
+    if (dispararConsulta) {
+        cargarAnalisisPeriodo();
+    }
+}
+
+function onCambioFechaManualAnalisis() {
+    presetPeriodoActivo = null;
+    actualizarBotonesPresetUI();
+    cargarAnalisisPeriodo();
+}
+
+function aplicarPresetPeriodo(preset) {
+    const ahora = new Date();
+    const hoyIso = formatearFechaLocalISO(ahora);
+    const ayerIso = formatearFechaLocalISO(sumarDiasLocal(ahora, -1));
+    presetPeriodoActivo = preset;
+
+    const inputDia = document.getElementById('filtroDiaAnalisis');
+    const inputDesde = document.getElementById('filtroDesdeAnalisis');
+    const inputHasta = document.getElementById('filtroHastaAnalisis');
+    const inputMes = document.getElementById('filtroMesProductos');
+
+    if (preset === 'hoy') {
+        modoPeriodoAnalisis = 'dia';
+        if (inputDia) inputDia.value = hoyIso;
+        if (inputDesde) inputDesde.value = hoyIso;
+        if (inputHasta) inputHasta.value = hoyIso;
+    } else if (preset === 'ayer') {
+        modoPeriodoAnalisis = 'dia';
+        if (inputDia) inputDia.value = ayerIso;
+        if (inputDesde) inputDesde.value = ayerIso;
+        if (inputHasta) inputHasta.value = ayerIso;
+    } else if (preset === '7dias') {
+        const hace6Iso = formatearFechaLocalISO(sumarDiasLocal(ahora, -6));
+        modoPeriodoAnalisis = 'rango';
+        if (inputDesde) inputDesde.value = hace6Iso;
+        if (inputHasta) inputHasta.value = hoyIso;
+    } else if (preset === 'mes_actual') {
+        const mesActual = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}`;
+        modoPeriodoAnalisis = 'mes';
+        if (inputMes) inputMes.value = mesActual;
+    } else if (preset === 'mes_anterior') {
+        const mesAntDate = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
+        const mesAnterior = `${mesAntDate.getFullYear()}-${String(mesAntDate.getMonth() + 1).padStart(2, '0')}`;
+        modoPeriodoAnalisis = 'mes';
+        if (inputMes) inputMes.value = mesAnterior;
+    }
+
+    actualizarBotonesModoUI();
+    actualizarBotonesPresetUI();
+    cargarAnalisisPeriodo();
+}
+
+function obtenerRangoSeleccionadoAnalisis() {
+    const ahora = new Date();
+    const hoyIso = formatearFechaLocalISO(ahora);
+    const ayerIso = formatearFechaLocalISO(sumarDiasLocal(ahora, -1));
+
+    let inicio = hoyIso;
+    let fin = hoyIso;
+    let etiqueta = '';
+
+    if (modoPeriodoAnalisis === 'dia') {
+        const dia = document.getElementById('filtroDiaAnalisis')?.value || hoyIso;
+        inicio = dia;
+        fin = dia;
+        if (dia === hoyIso) {
+            etiqueta = `Hoy — ${formatearFechaLegible(dia)}`;
+        } else if (dia === ayerIso) {
+            etiqueta = `Ayer — ${formatearFechaLegible(dia)}`;
+        } else {
+            etiqueta = formatearFechaLegible(dia);
         }
+    } else if (modoPeriodoAnalisis === 'mes') {
+        const mesVal = document.getElementById('filtroMesProductos')?.value || `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}`;
+        const [yStr, mStr] = mesVal.split('-');
+        const year = parseInt(yStr, 10) || ahora.getFullYear();
+        const month = parseInt(mStr, 10) || (ahora.getMonth() + 1);
+        const lastDay = new Date(year, month, 0).getDate();
+        inicio = `${year}-${String(month).padStart(2, '0')}-01`;
+        fin = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        const nombreMes = new Date(year, month - 1, 1).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+        etiqueta = nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1);
+    } else {
+        const inputDesde = document.getElementById('filtroDesdeAnalisis');
+        const inputHasta = document.getElementById('filtroHastaAnalisis');
+        let desde = inputDesde?.value || hoyIso;
+        let hasta = inputHasta?.value || desde;
+
+        if (hasta < desde) {
+            const tmp = desde;
+            desde = hasta;
+            hasta = tmp;
+            if (inputDesde) inputDesde.value = desde;
+            if (inputHasta) inputHasta.value = hasta;
+        }
+        inicio = desde;
+        fin = hasta;
+        const dias = calcularDiasEnRango(inicio, fin);
+        if (inicio === fin) {
+            etiqueta = formatearFechaLegible(inicio);
+        } else {
+            etiqueta = `${formatearFechaLegible(inicio, 'corto')} al ${formatearFechaLegible(fin, 'corto')} (${dias} días)`;
+        }
+    }
+
+    return { inicio, fin, etiqueta, diasEnRango: calcularDiasEnRango(inicio, fin) };
+}
+
+async function asegurarCatalogosAnalisis() {
+    if (catalogosAnalisisCargados) return;
+    try {
+        const [prods, cats] = await Promise.all([
+            DB.obtenerProductos(),
+            DB.obtenerCategorias()
+        ]);
+        catalogoProductosAnalisis = prods || [];
+        catalogoCategoriasAnalisis = cats || [];
+        catalogosAnalisisCargados = true;
+    } catch (e) {
+        console.warn('[Ventas] No se pudieron cargar catálogos de análisis:', e);
+    }
+}
+
+function poblarSelectsAnalisis() {
+    const selProd = document.getElementById('selectProductoEspecificoAnalisis');
+    const selCat = document.getElementById('selectCategoriaAnalisis');
+
+    // Construir mapa unificado: catálogo activo + productos históricos vendidos en el período
+    const mapaProds = new Map();
+    catalogoProductosAnalisis.forEach(p => {
+        mapaProds.set(String(p.id), {
+            id: String(p.id),
+            nombre: p.nombre,
+            categoria: p.categoria_nombre || p.categorias?.nombre || 'General'
+        });
+    });
+
+    pedidosPeriodoActual.forEach(ped => {
+        (ped.pedido_detalles || []).forEach(d => {
+            const pId = String(d.producto_id || d.productos?.id || '');
+            if (!pId || mapaProds.has(pId)) return;
+            mapaProds.set(pId, {
+                id: pId,
+                nombre: d.productos?.nombre || 'Producto',
+                categoria: d.productos?.categorias?.nombre || 'General'
+            });
+        });
+    });
+
+    const listaProds = Array.from(mapaProds.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+    if (selProd) {
+        const valorPrevio = selProd.value;
+        let html = '<option value="">Todos los productos (elegir uno...)</option>';
+        listaProds.forEach(p => {
+            html += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)} — ${escapeHtml(p.categoria)}</option>`;
+        });
+        selProd.innerHTML = html;
+        if (valorPrevio && mapaProds.has(valorPrevio)) {
+            selProd.value = valorPrevio;
+        }
+    }
+
+    // Categorías unificadas
+    const setCats = new Set();
+    catalogoCategoriasAnalisis.forEach(c => {
+        if (c.nombre) setCats.add(c.nombre);
+    });
+    listaProds.forEach(p => {
+        if (p.categoria) setCats.add(p.categoria);
+    });
+
+    if (selCat) {
+        const valorPrevioCat = selCat.value;
+        const catsOrdenadas = Array.from(setCats).sort((a, b) => a.localeCompare(b, 'es'));
+        let htmlCat = '<option value="">Todas las categorías</option>';
+        catsOrdenadas.forEach(c => {
+            htmlCat += `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`;
+        });
+        selCat.innerHTML = htmlCat;
+        if (valorPrevioCat && setCats.has(valorPrevioCat)) {
+            selCat.value = valorPrevioCat;
+        }
+    }
+}
+
+async function cargarAnalisisPeriodo() {
+    analisisCargadoUnaVez = true;
+    const rango = obtenerRangoSeleccionadoAnalisis();
+    rangoActivoAnalisis = rango;
+
+    const lblPeriodo = document.getElementById('lblPeriodoActivoAnalisis');
+    if (lblPeriodo) {
+        lblPeriodo.innerHTML = `<i class="fa-regular fa-calendar me-1"></i> ${escapeHtml(rango.etiqueta)}`;
+    }
+
+    const tbodyProds = document.getElementById('tablaProductosBody');
+    const tbodyDias = document.getElementById('tablaVentasPorDiaBody');
+
+    if (tbodyProds) {
+        tbodyProds.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Consultando ventas y productos del período...</td></tr>';
+    }
+    if (tbodyDias) {
+        tbodyDias.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Calculando ventas por día...</td></tr>';
+    }
+
+    await asegurarCatalogosAnalisis();
+    const { pedidos, error } = await DB.obtenerResumenVentasPeriodo(rango.inicio, rango.fin);
+
+    if (error && window.posToast) {
+        window.posToast(`Aviso al consultar ventas: ${error}`, 'warning');
+    }
+
+    pedidosPeriodoActual = pedidos || [];
+    poblarSelectsAnalisis();
+    reprocesarAnalisisEnMemoria();
+}
+
+// Alias de compatibilidad
+const cargarProductosMasVendidos = cargarAnalisisPeriodo;
+
+function reprocesarAnalisisEnMemoria() {
+    const desglosarSabores = !!document.getElementById('chkDesglosarSabores')?.checked;
+
+    const mapaProductos = {};
+    const mapaDias = {};
+
+    let totalVentas = pedidosPeriodoActual.length;
+    let totalIngresos = 0;
+    let totalEfectivo = 0;
+    let totalTarjeta = 0;
+    let totalTransferencia = 0;
+    let totalUnidades = 0;
+
+    pedidosPeriodoActual.forEach(ped => {
+        const totalPed = parseFloat(ped.total || 0);
+        const efPed = parseFloat(ped.pago_efectivo || 0);
+        const tarPed = parseFloat(ped.pago_tarjeta || 0);
+        const trfPed = parseFloat(ped.pago_transferencia || 0);
+
+        totalIngresos += totalPed;
+        totalEfectivo += efPed;
+        totalTarjeta += tarPed;
+        totalTransferencia += trfPed;
+
+        const fechaRef = ped.actualizado_en || ped.creado_en;
+        const fechaDiaIso = fechaRef ? formatearFechaLocalISO(new Date(fechaRef)) : rangoActivoAnalisis.inicio;
+
+        if (!mapaDias[fechaDiaIso]) {
+            mapaDias[fechaDiaIso] = {
+                fecha: fechaDiaIso,
+                ventasCount: 0,
+                unidades: 0,
+                efectivo: 0,
+                tarjeta: 0,
+                transferencia: 0,
+                total: 0
+            };
+        }
+        mapaDias[fechaDiaIso].ventasCount += 1;
+        mapaDias[fechaDiaIso].efectivo += efPed;
+        mapaDias[fechaDiaIso].tarjeta += tarPed;
+        mapaDias[fechaDiaIso].transferencia += trfPed;
+        mapaDias[fechaDiaIso].total += totalPed;
+
+        (ped.pedido_detalles || []).forEach(d => {
+            const cant = parseInt(d.cantidad || 0, 10);
+            if (cant <= 0) return;
+
+            const pPrec = parseFloat(d.precio_unitario || d.productos?.precio || 0);
+            const sub = parseFloat(d.subtotal || (cant * pPrec));
+            const pId = String(d.producto_id || d.productos?.id || 'sin_id');
+            const pNom = d.productos?.nombre || 'Producto';
+            const pCat = d.productos?.categorias?.nombre || 'General';
+            const pSabores = (d.sabores && String(d.sabores).trim()) ? String(d.sabores).trim() : '';
+
+            totalUnidades += cant;
+            mapaDias[fechaDiaIso].unidades += cant;
+
+            const clave = (desglosarSabores && pSabores)
+                ? `${pId}__${pSabores.toUpperCase()}`
+                : pId;
+
+            if (!mapaProductos[clave]) {
+                mapaProductos[clave] = {
+                    clave,
+                    id: pId,
+                    nombre: pNom,
+                    sabores: desglosarSabores ? pSabores : '',
+                    categoria: pCat,
+                    cantidad_total: 0,
+                    total_recaudado: 0,
+                    precio_unitario: pPrec,
+                    ventasIds: new Set(),
+                    saboresMap: {},
+                    porDiaMap: {}
+                };
+            }
+
+            const item = mapaProductos[clave];
+            item.cantidad_total += cant;
+            item.total_recaudado += sub;
+            item.ventasIds.add(ped.id);
+
+            if (pSabores) {
+                item.saboresMap[pSabores] = (item.saboresMap[pSabores] || 0) + cant;
+            }
+            item.porDiaMap[fechaDiaIso] = (item.porDiaMap[fechaDiaIso] || 0) + cant;
+        });
+    });
+
+    // Convertir productos a lista ordenada por cantidad vendida (y recaudado como desempate)
+    todosLosProductosVendidos = Object.values(mapaProductos).map(item => ({
+        ...item,
+        precio_promedio: item.cantidad_total > 0 ? (item.total_recaudado / item.cantidad_total) : item.precio_unitario,
+        ventas_count: item.ventasIds.size
+    }));
+
+    todosLosProductosVendidos.sort((a, b) => {
+        if (b.cantidad_total !== a.cantidad_total) return b.cantidad_total - a.cantidad_total;
         return b.total_recaudado - a.total_recaudado;
     });
 
-    paginaProductosActual = 1;
+    // Convertir días a lista ordenada de más reciente a más antiguo
+    const diasOrdenados = Object.values(mapaDias).sort((a, b) => b.fecha.localeCompare(a.fecha));
 
-    // Actualizar KPIs Mensuales
+    resumenGlobalPeriodo = {
+        totalVentas,
+        totalIngresos,
+        totalEfectivo,
+        totalTarjeta,
+        totalTransferencia,
+        totalUnidades,
+        diasConVentas: diasOrdenados
+    };
+
+    actualizarKpisPeriodo();
+    renderizarVentasPorDia();
+    aplicarFiltrosProductosAnalisis();
+}
+
+function actualizarKpisPeriodo() {
+    const r = resumenGlobalPeriodo;
+    const diasRango = rangoActivoAnalisis.diasEnRango || 1;
+
+    const lblVentasCount = document.getElementById('lblTotalVentasCountPeriodo');
+    const lblTicketProm = document.getElementById('lblTicketPromedioPeriodo');
+    const lblIngresos = document.getElementById('lblTotalIngresosMes');
+    const lblMetodos = document.getElementById('lblMetodosResumenPeriodo');
     const lblUnidades = document.getElementById('lblTotalUnidadesMes');
+    const lblVariedad = document.getElementById('lblVariedadProductosMes');
     const lblTopNom = document.getElementById('lblTopProductoNombre');
     const lblTopVentas = document.getElementById('lblTopProductoVentas');
-    const lblIngresosMes = document.getElementById('lblTotalIngresosMes');
-    const lblVariedad = document.getElementById('lblVariedadProductosMes');
 
-    if (lblUnidades) lblUnidades.textContent = numberFormat(totalUnidadesMes);
-    if (lblIngresosMes) lblIngresosMes.textContent = `${MONEDA} ${numberFormat(totalIngresosMes)}`;
-    if (lblVariedad) lblVariedad.textContent = todosLosProductosVendidos.length;
+    if (lblVentasCount) lblVentasCount.textContent = numberFormat(r.totalVentas);
+    if (lblTicketProm) {
+        const ticketProm = r.totalVentas > 0 ? (r.totalIngresos / r.totalVentas) : 0;
+        if (diasRango > 1 && r.totalVentas > 0) {
+            const promDia = (r.totalVentas / diasRango).toFixed(1);
+            lblTicketProm.textContent = `Prom: ${promDia}/día · Ticket ${MONEDA}${numberFormat(ticketProm)}`;
+        } else {
+            lblTicketProm.textContent = `Ticket prom: ${MONEDA} ${numberFormat(ticketProm)}`;
+        }
+    }
+
+    if (lblIngresos) lblIngresos.textContent = `${MONEDA} ${numberFormat(r.totalIngresos)}`;
+    if (lblMetodos) {
+        if (r.totalIngresos <= 0) {
+            lblMetodos.textContent = 'Sin cobros en el período';
+            lblMetodos.title = '';
+        } else {
+            const resumenMet = `Ef: ${MONEDA}${numberFormat(r.totalEfectivo)} · Tar: ${MONEDA}${numberFormat(r.totalTarjeta)} · Trf: ${MONEDA}${numberFormat(r.totalTransferencia)}`;
+            lblMetodos.textContent = resumenMet;
+            lblMetodos.title = resumenMet;
+        }
+    }
+
+    if (lblUnidades) lblUnidades.textContent = numberFormat(r.totalUnidades);
+    if (lblVariedad) {
+        const nVar = todosLosProductosVendidos.length;
+        lblVariedad.textContent = `${nVar} ${nVar === 1 ? 'producto distinto' : 'productos distintos'}`;
+    }
 
     if (todosLosProductosVendidos.length > 0) {
         const top1 = todosLosProductosVendidos[0];
@@ -452,25 +893,432 @@ async function cargarProductosMasVendidos() {
             lblTopNom.textContent = nomTop;
             lblTopNom.title = nomTop;
         }
-        if (lblTopVentas) lblTopVentas.textContent = `${top1.cantidad_total} ventas en el mes`;
+        if (lblTopVentas) {
+            lblTopVentas.textContent = `${numberFormat(top1.cantidad_total)} ${top1.cantidad_total === 1 ? 'unidad' : 'unidades'} (${top1.ventas_count} ${top1.ventas_count === 1 ? 'venta' : 'ventas'})`;
+        }
     } else {
-        if (lblTopNom) lblTopNom.textContent = 'Sin ventas registradas';
-        if (lblTopVentas) lblTopVentas.textContent = '0 ventas';
+        if (lblTopNom) {
+            lblTopNom.textContent = 'Sin ventas';
+            lblTopNom.title = '';
+        }
+        if (lblTopVentas) lblTopVentas.textContent = '0 unidades';
     }
 
-    renderizarPaginaProductos(paginaProductosActual, totalUnidadesMes);
+    const badgeDias = document.getElementById('badgeCountDiasAnalisis');
+    if (badgeDias) badgeDias.textContent = r.diasConVentas.length;
 }
 
-function renderizarPaginaProductos(pagina, totalUnidadesGlobal = null) {
-    const tbody = document.getElementById('tablaProductosBody');
+// -----------------------------------------------------------------
+// FILTROS DE PRODUCTO ESPECÍFICO Y TARJETA DE RESULTADO DESTACADO
+// -----------------------------------------------------------------
+function onBuscarProductoAnalisis() {
+    const input = document.getElementById('inputBuscarProductoAnalisis');
+    const selProd = document.getElementById('selectProductoEspecificoAnalisis');
+    // Si el usuario escribe en el buscador, limpiar selección fija del dropdown para evitar conflicto
+    if (input && input.value.trim() && selProd && selProd.value) {
+        selProd.value = '';
+    }
+    aplicarFiltrosProductosAnalisis();
+}
+
+function onSeleccionarProductoAnalisis() {
+    const selProd = document.getElementById('selectProductoEspecificoAnalisis');
+    const input = document.getElementById('inputBuscarProductoAnalisis');
+    if (selProd && selProd.value && input) {
+        input.value = '';
+    }
+    aplicarFiltrosProductosAnalisis();
+}
+
+function onToggleDesglosarSabores() {
+    reprocesarAnalisisEnMemoria();
+}
+
+function limpiarFiltroProductoAnalisis() {
+    const input = document.getElementById('inputBuscarProductoAnalisis');
+    const selProd = document.getElementById('selectProductoEspecificoAnalisis');
+    const selCat = document.getElementById('selectCategoriaAnalisis');
+    if (input) input.value = '';
+    if (selProd) selProd.value = '';
+    if (selCat) selCat.value = '';
+    aplicarFiltrosProductosAnalisis();
+}
+
+function construirListaProductosDesdePedidos(pedidos, { desglosarSabores = false, prodIdSel = '', catSel = '', texto = '' } = {}) {
+    const mapaProductos = {};
+
+    (pedidos || []).forEach(ped => {
+        const fechaRef = ped.actualizado_en || ped.creado_en;
+        const fechaDiaIso = fechaRef ? formatearFechaLocalISO(new Date(fechaRef)) : rangoActivoAnalisis.inicio;
+
+        (ped.pedido_detalles || []).forEach(d => {
+            const cant = parseInt(d.cantidad || 0, 10);
+            if (cant <= 0) return;
+
+            const pId = String(d.producto_id || d.productos?.id || 'sin_id');
+            const pNom = d.productos?.nombre || 'Producto';
+            const pCat = d.productos?.categorias?.nombre || 'General';
+            const pSabores = (d.sabores && String(d.sabores).trim()) ? String(d.sabores).trim() : '';
+
+            if (prodIdSel && pId !== prodIdSel) return;
+            if (catSel && pCat !== catSel) return;
+            if (texto) {
+                const textoLinea = `${pNom} ${pSabores} ${pCat}`;
+                if (!coincideBusquedaInteligente(textoLinea, texto)) return;
+            }
+
+            const pPrec = parseFloat(d.precio_unitario || d.productos?.precio || 0);
+            const sub = parseFloat(d.subtotal || (cant * pPrec));
+
+            const clave = (desglosarSabores && pSabores)
+                ? `${pId}__${pSabores.toUpperCase()}`
+                : pId;
+
+            if (!mapaProductos[clave]) {
+                mapaProductos[clave] = {
+                    clave,
+                    id: pId,
+                    nombre: pNom,
+                    sabores: desglosarSabores ? pSabores : '',
+                    categoria: pCat,
+                    cantidad_total: 0,
+                    total_recaudado: 0,
+                    precio_unitario: pPrec,
+                    ventasIds: new Set(),
+                    saboresMap: {},
+                    porDiaMap: {}
+                };
+            }
+
+            const item = mapaProductos[clave];
+            item.cantidad_total += cant;
+            item.total_recaudado += sub;
+            item.ventasIds.add(ped.id);
+
+            if (pSabores) {
+                item.saboresMap[pSabores] = (item.saboresMap[pSabores] || 0) + cant;
+            }
+            item.porDiaMap[fechaDiaIso] = (item.porDiaMap[fechaDiaIso] || 0) + cant;
+        });
+    });
+
+    return Object.values(mapaProductos)
+        .map(item => ({
+            ...item,
+            precio_promedio: item.cantidad_total > 0 ? (item.total_recaudado / item.cantidad_total) : item.precio_unitario,
+            ventas_count: item.ventasIds.size
+        }))
+        .sort((a, b) => {
+            if (b.cantidad_total !== a.cantidad_total) return b.cantidad_total - a.cantidad_total;
+            return b.total_recaudado - a.total_recaudado;
+        });
+}
+
+function aplicarFiltrosProductosAnalisis() {
+    const texto = (document.getElementById('inputBuscarProductoAnalisis')?.value || '').trim();
+    const prodIdSel = (document.getElementById('selectProductoEspecificoAnalisis')?.value || '').trim();
+    const catSel = (document.getElementById('selectCategoriaAnalisis')?.value || '').trim();
+    const desglosarSabores = !!document.getElementById('chkDesglosarSabores')?.checked;
+
+    const btnLimpiarInput = document.getElementById('btnLimpiarBusquedaProducto');
+    const btnLimpiarTodo = document.getElementById('btnLimpiarTodosFiltrosProducto');
+    const hayFiltroActivo = Boolean(texto || prodIdSel || catSel);
+
+    if (btnLimpiarInput) btnLimpiarInput.classList.toggle('d-none', !texto);
+    if (btnLimpiarTodo) btnLimpiarTodo.classList.toggle('d-none', !hayFiltroActivo);
+
+    if (texto) {
+        // Filtrado exacto línea por línea para que búsquedas por sabor (ej. "pizza personal hawaiana") no mezclen otros sabores
+        productosFiltradosAnalisis = construirListaProductosDesdePedidos(pedidosPeriodoActual, {
+            desglosarSabores,
+            prodIdSel,
+            catSel,
+            texto
+        });
+    } else {
+        productosFiltradosAnalisis = todosLosProductosVendidos.filter(p => {
+            if (prodIdSel && String(p.id) !== prodIdSel) return false;
+            if (catSel && p.categoria !== catSel) return false;
+            return true;
+        });
+    }
+
+    const badgeProds = document.getElementById('badgeCountProductosAnalisis');
+    if (badgeProds) badgeProds.textContent = productosFiltradosAnalisis.length;
+
+    renderizarTarjetaProductoEspecifico({ texto, prodIdSel, catSel });
+
+    paginaProductosActual = 1;
+    renderizarPaginaProductos(paginaProductosActual);
+}
+
+function renderizarTarjetaProductoEspecifico({ texto, prodIdSel, catSel }) {
+    const contenedor = document.getElementById('tarjetaResultadoProducto');
+    if (!contenedor) return;
+
+    // Mostrar la tarjeta destacada cuando el usuario consulta un producto específico (por texto o dropdown) o filtra por categoría
+    if (!texto && !prodIdSel && !catSel) {
+        contenedor.classList.add('d-none');
+        contenedor.innerHTML = '';
+        return;
+    }
+
+    // Determinar título legible de la consulta
+    let tituloConsulta = '';
+    if (prodIdSel) {
+        const prodCat = catalogoProductosAnalisis.find(p => String(p.id) === prodIdSel);
+        const prodVendido = todosLosProductosVendidos.find(p => String(p.id) === prodIdSel);
+        tituloConsulta = prodCat?.nombre || prodVendido?.nombre || `Producto #${prodIdSel}`;
+    } else if (texto) {
+        tituloConsulta = `"${texto}"`;
+        if (catSel) tituloConsulta += ` en ${catSel}`;
+    } else if (catSel) {
+        tituloConsulta = `Categoría: ${catSel}`;
+    }
+
+    // Recalcular agregados exactos sobre los detalles coincidentes (evitando contar doble pedidos cuando hay varios ítems)
+    let totalUnidadesFiltro = 0;
+    let totalRecaudadoFiltro = 0;
+    const ventasUnicasSet = new Set();
+    const saboresAcum = {};
+    const porDiaAcum = {};
+    const nombresCoincidentes = new Set();
+
+    productosFiltradosAnalisis.forEach(p => {
+        totalUnidadesFiltro += p.cantidad_total;
+        totalRecaudadoFiltro += p.total_recaudado;
+        nombresCoincidentes.add(p.nombre);
+
+        if (p.ventasIds) {
+            p.ventasIds.forEach(vid => ventasUnicasSet.add(vid));
+        }
+        Object.entries(p.saboresMap || {}).forEach(([sab, cnt]) => {
+            saboresAcum[sab] = (saboresAcum[sab] || 0) + cnt;
+        });
+        Object.entries(p.porDiaMap || {}).forEach(([dia, cnt]) => {
+            porDiaAcum[dia] = (porDiaAcum[dia] || 0) + cnt;
+        });
+    });
+
+    const totalVentasFiltro = ventasUnicasSet.size;
+    const pctUnidades = resumenGlobalPeriodo.totalUnidades > 0
+        ? ((totalUnidadesFiltro / resumenGlobalPeriodo.totalUnidades) * 100).toFixed(1)
+        : '0.0';
+
+    const sinVentas = totalUnidadesFiltro === 0;
+
+    // Chips de sabores (si aplican)
+    const saboresOrdenados = Object.entries(saboresAcum).sort((a, b) => b[1] - a[1]);
+    let saboresBlockHtml = '';
+    if (saboresOrdenados.length > 0) {
+        const chips = saboresOrdenados.map(([sab, cnt]) =>
+            `<span class="flavor-chip"><i class="fa-solid fa-pizza-slice text-warning"></i>${escapeHtml(sab)}: <strong>${cnt}</strong></span>`
+        ).join('');
+        saboresBlockHtml = `
+            <div class="mt-2 pt-2 border-top">
+                <div class="small fw-bold text-secondary mb-1.5" style="font-size: 0.75rem;">
+                    <i class="fa-solid fa-tags me-1 text-warning"></i>Desglose por sabores (${saboresOrdenados.length}):
+                </div>
+                <div class="d-flex flex-wrap gap-1.5">${chips}</div>
+            </div>
+        `;
+    }
+
+    // Chips de desglose por día (si el período abarca más de 1 día y hubo ventas)
+    const diasOrdenados = Object.entries(porDiaAcum).sort((a, b) => b[0].localeCompare(a[0]));
+    let diasBlockHtml = '';
+    if (!sinVentas && (rangoActivoAnalisis.diasEnRango > 1 || diasOrdenados.length > 1)) {
+        const chipsDias = diasOrdenados.map(([diaIso, cnt]) =>
+            `<span class="day-chip"><i class="fa-regular fa-calendar"></i>${escapeHtml(formatearFechaLegible(diaIso, 'corto'))}: <strong>${cnt}</strong></span>`
+        ).join('');
+        diasBlockHtml = `
+            <div class="mt-2 pt-2 border-top">
+                <div class="small fw-bold text-secondary mb-1.5" style="font-size: 0.75rem;">
+                    <i class="fa-solid fa-calendar-day me-1 text-primary"></i>Unidades vendidas por día:
+                </div>
+                <div class="d-flex flex-wrap gap-1.5">${chipsDias}</div>
+            </div>
+        `;
+    }
+
+    // Subtítulo si la búsqueda por texto coincidió con un único producto exacto
+    const coincidenciaExactaHtml = (!prodIdSel && nombresCoincidentes.size === 1)
+        ? `<span class="badge bg-success-subtle text-success border border-success-subtle ms-2">${escapeHtml(Array.from(nombresCoincidentes)[0])}</span>`
+        : (!prodIdSel && nombresCoincidentes.size > 1)
+            ? `<span class="badge bg-light text-secondary border ms-2">${nombresCoincidentes.size} productos coinciden</span>`
+            : '';
+
+    contenedor.classList.remove('d-none');
+    contenedor.innerHTML = `
+        <div class="card shadow-xs rounded-4 p-3 product-highlight-card ${sinVentas ? 'sin-ventas' : ''}">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div>
+                    <div class="small fw-bold text-uppercase ${sinVentas ? 'text-warning-emphasis' : 'text-success'}" style="font-size: 0.72rem; letter-spacing: 0.04em;">
+                        <i class="fa-solid ${sinVentas ? 'fa-circle-info' : 'fa-circle-check'} me-1"></i>
+                        Resultado de consulta específica
+                    </div>
+                    <h5 class="fw-bold mb-0 mt-0.5 text-dark d-flex flex-wrap align-items-center">
+                        <span>${escapeHtml(tituloConsulta)}</span>
+                        ${coincidenciaExactaHtml}
+                    </h5>
+                    <div class="small text-secondary mt-0.5">
+                        Período: <strong>${escapeHtml(rangoActivoAnalisis.etiqueta)}</strong>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 py-1 px-2" onclick="limpiarFiltroProductoAnalisis()" title="Cerrar consulta">
+                    <i class="fa-solid fa-xmark me-1"></i>Quitar filtro
+                </button>
+            </div>
+
+            ${sinVentas ? `
+                <div class="d-flex align-items-center gap-3 p-2.5 rounded-3 product-highlight-stat mt-1">
+                    <div class="fs-2 fw-bold text-warning lh-1">0</div>
+                    <div>
+                        <div class="fw-bold text-dark">0 unidades vendidas en este período</div>
+                        <div class="small text-secondary">No se registraron ventas pagadas que coincidan con ${escapeHtml(tituloConsulta)} en ${escapeHtml(rangoActivoAnalisis.etiqueta)}.</div>
+                    </div>
+                </div>
+            ` : `
+                <div class="row g-2 mt-1">
+                    <div class="col-6 col-md-3">
+                        <div class="product-highlight-stat h-100">
+                            <div class="small text-secondary fw-semibold" style="font-size: 0.74rem;">Unidades Vendidas</div>
+                            <div class="fs-4 fw-bold text-success lh-sm mt-0.5">${numberFormat(totalUnidadesFiltro)}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="product-highlight-stat h-100">
+                            <div class="small text-secondary fw-semibold" style="font-size: 0.74rem;">Presente en</div>
+                            <div class="fs-4 fw-bold text-dark lh-sm mt-0.5">${numberFormat(totalVentasFiltro)} <span class="fs-6 fw-semibold text-secondary">${totalVentasFiltro === 1 ? 'venta' : 'ventas'}</span></div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="product-highlight-stat h-100">
+                            <div class="small text-secondary fw-semibold" style="font-size: 0.74rem;">Total Recaudado</div>
+                            <div class="fs-4 fw-bold text-dark lh-sm mt-0.5">${MONEDA} ${numberFormat(totalRecaudadoFiltro)}</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="product-highlight-stat h-100">
+                            <div class="small text-secondary fw-semibold" style="font-size: 0.74rem;">Participación</div>
+                            <div class="fs-4 fw-bold text-primary lh-sm mt-0.5">${pctUnidades}%</div>
+                        </div>
+                    </div>
+                </div>
+                ${saboresBlockHtml}
+                ${diasBlockHtml}
+            `}
+        </div>
+    `;
+}
+
+// -----------------------------------------------------------------
+// PESTAÑAS DE DETALLE: RANKING DE PRODUCTOS Y VENTAS POR DÍA
+// -----------------------------------------------------------------
+function cambiarTabAnalisis(tab) {
+    tabAnalisisActivo = tab;
+    const btnProds = document.getElementById('tabRankingProductosBtn');
+    const btnDias = document.getElementById('tabVentasPorDiaBtn');
+    const panelProds = document.getElementById('panelRankingProductos');
+    const panelDias = document.getElementById('panelVentasPorDia');
+
+    const esProds = (tab === 'productos');
+    if (btnProds) btnProds.classList.toggle('active', esProds);
+    if (btnDias) btnDias.classList.toggle('active', !esProds);
+    if (panelProds) panelProds.classList.toggle('d-none', !esProds);
+    if (panelDias) panelDias.classList.toggle('d-none', esProds);
+}
+
+function renderizarVentasPorDia() {
+    const tbody = document.getElementById('tablaVentasPorDiaBody');
     if (!tbody) return;
 
-    if (todosLosProductosVendidos.length === 0) {
+    const dias = resumenGlobalPeriodo.diasConVentas || [];
+    const totalPeriodo = resumenGlobalPeriodo.totalIngresos || 0;
+
+    if (dias.length === 0) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="7" class="text-center py-5 text-muted">
-                    <i class="fa-solid fa-trophy fs-1 text-secondary opacity-50 mb-2 d-block"></i>
-                    No se han registrado ventas de productos en el mes seleccionado.
+                    <i class="fa-regular fa-calendar-xmark fs-1 text-secondary opacity-50 mb-2 d-block"></i>
+                    No se registraron ventas en el período seleccionado.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    let html = '';
+    dias.forEach(d => {
+        const pct = totalPeriodo > 0 ? ((d.total / totalPeriodo) * 100).toFixed(1) : '0.0';
+        const detallesMetodos = [];
+        if (d.efectivo > 0) detallesMetodos.push(`<span class="text-success fw-semibold">Ef: ${MONEDA}${numberFormat(d.efectivo)}</span>`);
+        if (d.tarjeta > 0) detallesMetodos.push(`<span class="text-primary fw-semibold">Tar: ${MONEDA}${numberFormat(d.tarjeta)}</span>`);
+        if (d.transferencia > 0) detallesMetodos.push(`<span class="text-warning-emphasis fw-semibold">Trf: ${MONEDA}${numberFormat(d.transferencia)}</span>`);
+
+        html += `
+            <tr>
+                <td class="ps-3">
+                    <div class="fw-bold text-dark text-capitalize">${escapeHtml(formatearFechaLegible(d.fecha))}</div>
+                    <small class="text-muted">${escapeHtml(d.fecha)}</small>
+                </td>
+                <td class="text-center">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 fs-6 fw-bold rounded-pill">
+                        ${numberFormat(d.ventasCount)} ${d.ventasCount === 1 ? 'venta' : 'ventas'}
+                    </span>
+                </td>
+                <td class="text-center fw-semibold text-secondary">
+                    ${numberFormat(d.unidades)} uds
+                </td>
+                <td style="font-size: 0.78rem; line-height: 1.35;">
+                    ${detallesMetodos.length > 0 ? detallesMetodos.join(' · ') : '<span class="text-muted">-</span>'}
+                </td>
+                <td class="text-end">
+                    <strong class="fs-6 fw-bold text-dark">${MONEDA} ${numberFormat(d.total)}</strong>
+                </td>
+                <td class="text-end">
+                    <div class="d-flex align-items-center justify-content-end gap-2">
+                        <span class="small fw-bold text-secondary" style="font-size: 0.78rem;">${pct}%</span>
+                        <div class="progress" style="width: 55px; height: 6px;">
+                            <div class="progress-bar bg-success" role="progressbar" style="width: ${pct}%;"></div>
+                        </div>
+                    </div>
+                </td>
+                <td class="pe-3 text-end">
+                    <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2.5 rounded-2 fw-semibold text-nowrap" onclick="verTicketsDeFecha('${escapeHtml(d.fecha)}')" title="Ver todos los tickets de este día">
+                        <i class="fa-solid fa-receipt me-1"></i>Ver tickets
+                    </button>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+}
+
+function verTicketsDeFecha(fechaIso) {
+    if (!fechaIso) return;
+    const inputFecha = document.getElementById('filtroFechaVentas');
+    if (inputFecha) inputFecha.value = fechaIso;
+    alternarVistaPrincipal('ventas');
+    cargarReporteVentas();
+}
+
+function renderizarPaginaProductos(pagina) {
+    const tbody = document.getElementById('tablaProductosBody');
+    if (!tbody) return;
+
+    const lista = productosFiltradosAnalisis;
+
+    if (lista.length === 0) {
+        const hayVentasPeriodo = todosLosProductosVendidos.length > 0;
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" class="text-center py-5 text-muted">
+                    <i class="fa-solid ${hayVentasPeriodo ? 'fa-magnifying-glass' : 'fa-trophy'} fs-1 text-secondary opacity-50 mb-2 d-block"></i>
+                    ${hayVentasPeriodo
+                        ? 'Ningún producto vendido coincide con el filtro aplicado en este período.'
+                        : 'No se han registrado ventas de productos en el período seleccionado.'}
                 </td>
             </tr>
         `;
@@ -478,17 +1326,19 @@ function renderizarPaginaProductos(pagina, totalUnidadesGlobal = null) {
         return;
     }
 
-    const totalRegistros = todosLosProductosVendidos.length;
+    const totalRegistros = lista.length;
     const totalPaginas = Math.ceil(totalRegistros / productosPorPagina);
     paginaProductosActual = Math.max(1, Math.min(pagina, totalPaginas));
 
-    const totalUnidades = (totalUnidadesGlobal !== null && totalUnidadesGlobal > 0)
-        ? totalUnidadesGlobal
-        : todosLosProductosVendidos.reduce((acc, p) => acc + p.cantidad_total, 0);
+    const totalUnidadesGlobal = resumenGlobalPeriodo.totalUnidades > 0
+        ? resumenGlobalPeriodo.totalUnidades
+        : lista.reduce((acc, p) => acc + p.cantidad_total, 0);
 
     const inicio = (paginaProductosActual - 1) * productosPorPagina;
     const fin = Math.min(inicio + productosPorPagina, totalRegistros);
-    const productosPagina = todosLosProductosVendidos.slice(inicio, fin);
+    const productosPagina = lista.slice(inicio, fin);
+
+    const desglosarSabores = !!document.getElementById('chkDesglosarSabores')?.checked;
 
     let html = '';
     productosPagina.forEach((p, idx) => {
@@ -508,12 +1358,20 @@ function renderizarPaginaProductos(pagina, totalUnidadesGlobal = null) {
 
         // Sabores / Detalles
         let saboresHtml = '';
-        if (p.sabores) {
+        if (desglosarSabores && p.sabores) {
             saboresHtml = `<div class="small text-secondary fw-semibold mt-0.5" style="font-size: 0.78rem;"><i class="fa-solid fa-pizza-slice text-warning me-1"></i>${escapeHtml(p.sabores)}</div>`;
+        } else if (!desglosarSabores && p.saboresMap && Object.keys(p.saboresMap).length > 0) {
+            const topSabores = Object.entries(p.saboresMap)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 4)
+                .map(([sab, cnt]) => `${escapeHtml(sab)} (${cnt})`)
+                .join(' · ');
+            const extras = Object.keys(p.saboresMap).length > 4 ? ` +${Object.keys(p.saboresMap).length - 4} más` : '';
+            saboresHtml = `<div class="small text-secondary mt-0.5" style="font-size: 0.76rem;"><i class="fa-solid fa-pizza-slice text-warning me-1"></i>${topSabores}${extras}</div>`;
         }
 
-        // Porcentaje sobre el total de unidades
-        const porcentaje = totalUnidades > 0 ? ((p.cantidad_total / totalUnidades) * 100).toFixed(1) : 0;
+        // Porcentaje sobre el total de unidades del período
+        const porcentaje = totalUnidadesGlobal > 0 ? ((p.cantidad_total / totalUnidadesGlobal) * 100).toFixed(1) : '0.0';
 
         html += `
             <tr>
@@ -528,15 +1386,18 @@ function renderizarPaginaProductos(pagina, totalUnidadesGlobal = null) {
                 <td class="text-center">
                     <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 fs-6 fw-bold rounded-pill shadow-xs">
                         <i class="fa-solid fa-fire text-danger me-1"></i>
-                        ${p.cantidad_total} ${p.cantidad_total === 1 ? 'venta' : 'ventas'}
+                        ${numberFormat(p.cantidad_total)} ${p.cantidad_total === 1 ? 'ud' : 'uds'}
                     </span>
                 </td>
-                <td class="text-end fw-semibold text-secondary">${MONEDA} ${numberFormat(p.precio_unitario)}</td>
+                <td class="text-center fw-semibold text-secondary">
+                    ${numberFormat(p.ventas_count)} ${p.ventas_count === 1 ? 'venta' : 'ventas'}
+                </td>
+                <td class="text-end fw-semibold text-secondary">${MONEDA} ${numberFormat(p.precio_promedio)}</td>
                 <td class="text-end"><strong class="fs-6 fw-bold text-dark">${MONEDA} ${numberFormat(p.total_recaudado)}</strong></td>
                 <td class="pe-3 text-end">
                     <div class="d-flex align-items-center justify-content-end gap-2">
                         <span class="small fw-bold text-secondary" style="font-size: 0.78rem;">${porcentaje}%</span>
-                        <div class="progress" style="width: 60px; height: 6px;" title="${porcentaje}% del total de unidades">
+                        <div class="progress" style="width: 56px; height: 6px;" title="${porcentaje}% del total de unidades">
                             <div class="progress-bar bg-success" role="progressbar" style="width: ${porcentaje}%;"></div>
                         </div>
                     </div>

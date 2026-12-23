@@ -9,7 +9,7 @@
     <!-- FontAwesome 6.5.2 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <!-- Estilos del POS -->
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=1.4">
 </head>
 <body>
 
@@ -125,98 +125,247 @@
                 </div>
 
                 <!-- ============================================================== -->
-                <!-- VISTA 2: PRODUCTOS MÁS VENDIDOS (CON FILTRO MENSUAL Y CONTADOR)-->
+                <!-- VISTA 2: RESUMEN POR PERÍODO Y CONSULTA DE PRODUCTOS           -->
                 <!-- ============================================================== -->
                 <div id="vistaProductosMasVendidos" class="d-none">
-                    <!-- Encabezado de Productos Más Vendidos -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                    <!-- Encabezado -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                         <div>
                             <h2 class="fw-bold mb-1 d-flex align-items-center gap-2 text-dark">
-                                <i class="fa-solid fa-trophy text-warning fs-3"></i>
-                                <span>Productos Más Vendidos</span>
+                                <i class="fa-solid fa-chart-pie text-success fs-3"></i>
+                                <span>Resumen de Ventas y Productos</span>
                             </h2>
-                            <p class="text-secondary small mb-0">Ranking acumulado de productos con ventas registradas durante el mes seleccionado.</p>
+                            <p class="text-secondary small mb-0">Verifica el número de ventas, los productos más vendidos y consulta cuánto se vendió de cualquier producto por día o período.</p>
                         </div>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <div class="d-flex align-items-center gap-2 bg-white p-1 rounded-3 border shadow-xs">
-                                <label class="form-label small fw-semibold text-secondary mb-0 ms-1" for="filtroMesProductos">Mes:</label>
-                                <input type="month" class="form-control form-control-sm border-0 fw-semibold text-dark py-1" id="filtroMesProductos" style="width: 155px;">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-semibold" id="lblPeriodoActivoAnalisis">
+                            <i class="fa-regular fa-calendar me-1"></i> Hoy
+                        </span>
+                    </div>
+
+                    <!-- Barra de Control de Período (Atajos Rápidos + Modo Día / Rango / Mes) -->
+                    <div class="card border bg-white shadow-xs rounded-4 p-3 mb-4 analisis-filter-card">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                            <div class="d-flex flex-wrap align-items-center gap-1.5" id="grupoPresetsPeriodo">
+                                <span class="small fw-bold text-secondary me-1">
+                                    <i class="fa-solid fa-bolt text-warning me-1"></i>Rápido:
+                                </span>
+                                <button type="button" class="btn btn-sm period-preset-btn active" data-preset="hoy" onclick="aplicarPresetPeriodo('hoy')">Hoy</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset="ayer" onclick="aplicarPresetPeriodo('ayer')">Ayer</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset="7dias" onclick="aplicarPresetPeriodo('7dias')">Últimos 7 días</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset="mes_actual" onclick="aplicarPresetPeriodo('mes_actual')">Este mes</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset="mes_anterior" onclick="aplicarPresetPeriodo('mes_anterior')">Mes anterior</button>
                             </div>
-                            <button type="button" class="btn btn-primary btn-sm px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 rounded-3 shadow-xs" onclick="cargarProductosMasVendidos()">
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Modo de período" id="grupoModoPeriodo">
+                                <button type="button" class="btn btn-outline-secondary fw-semibold active" data-modo="dia" onclick="cambiarModoPeriodo('dia')">
+                                    <i class="fa-regular fa-calendar-day me-1"></i>Por Día
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary fw-semibold" data-modo="rango" onclick="cambiarModoPeriodo('rango')">
+                                    <i class="fa-solid fa-calendar-week me-1"></i>Por Período
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary fw-semibold" data-modo="mes" onclick="cambiarModoPeriodo('mes')">
+                                    <i class="fa-regular fa-calendar me-1"></i>Por Mes
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <!-- Selector: Día Único -->
+                                <div class="d-flex align-items-center gap-2 bg-body-tertiary px-2 py-1 rounded-3 border" id="grupoFiltroDia">
+                                    <label class="form-label small fw-semibold text-secondary mb-0" for="filtroDiaAnalisis">Día:</label>
+                                    <input type="date" class="form-control form-control-sm border-0 bg-transparent fw-semibold py-1" id="filtroDiaAnalisis" style="width: 145px;" onchange="onCambioFechaManualAnalisis()">
+                                </div>
+
+                                <!-- Selector: Rango de Fechas -->
+                                <div class="d-flex flex-wrap align-items-center gap-2 d-none" id="grupoFiltroRango">
+                                    <div class="d-flex align-items-center gap-2 bg-body-tertiary px-2 py-1 rounded-3 border">
+                                        <label class="form-label small fw-semibold text-secondary mb-0" for="filtroDesdeAnalisis">Desde:</label>
+                                        <input type="date" class="form-control form-control-sm border-0 bg-transparent fw-semibold py-1" id="filtroDesdeAnalisis" style="width: 142px;" onchange="onCambioFechaManualAnalisis()">
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 bg-body-tertiary px-2 py-1 rounded-3 border">
+                                        <label class="form-label small fw-semibold text-secondary mb-0" for="filtroHastaAnalisis">Hasta:</label>
+                                        <input type="date" class="form-control form-control-sm border-0 bg-transparent fw-semibold py-1" id="filtroHastaAnalisis" style="width: 142px;" onchange="onCambioFechaManualAnalisis()">
+                                    </div>
+                                </div>
+
+                                <!-- Selector: Mes -->
+                                <div class="d-flex align-items-center gap-2 bg-body-tertiary px-2 py-1 rounded-3 border d-none" id="grupoFiltroMes">
+                                    <label class="form-label small fw-semibold text-secondary mb-0" for="filtroMesProductos">Mes:</label>
+                                    <input type="month" class="form-control form-control-sm border-0 bg-transparent fw-semibold py-1" id="filtroMesProductos" style="width: 155px;" onchange="onCambioFechaManualAnalisis()">
+                                </div>
+                            </div>
+
+                            <button type="button" class="btn btn-primary btn-sm px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 rounded-3 shadow-xs" onclick="cargarAnalisisPeriodo()">
                                 <i class="fa-solid fa-magnifying-glass"></i>
-                                <span>Filtrar Mes</span>
+                                <span>Consultar</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Fila de 4 KPIs Mensuales -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-12 col-sm-6 col-xl-3">
+                    <!-- Fila de 4 KPIs del Período -->
+                    <div class="row g-2 g-sm-3 mb-4">
+                        <div class="col-6 col-md-3 col-xl-3">
                             <div class="card card-kpi-green card-kpi shadow-xs rounded-4 h-100">
-                                <span class="kpi-label text-kpi-sub d-block">Unidades Vendidas</span>
-                                <div class="kpi-value text-white" id="lblTotalUnidadesMes">0</div>
+                                <span class="kpi-label text-kpi-sub d-block">Número de Ventas</span>
+                                <div class="kpi-value text-white" id="lblTotalVentasCountPeriodo">0</div>
+                                <small class="text-kpi-sub mt-1 d-block" id="lblTicketPromedioPeriodo" style="font-size: 0.76rem;">Ticket prom: $ 0</small>
                             </div>
                         </div>
-                        <div class="col-12 col-sm-6 col-xl-3">
-                            <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
-                                <span class="kpi-label text-secondary d-block">Producto Estrella (#1)</span>
-                                <div class="kpi-value text-dark text-truncate" id="lblTopProductoNombre" style="font-size: 1.25rem;">-</div>
-                                <small class="text-muted mt-1 d-block" id="lblTopProductoVentas">0 ventas</small>
-                            </div>
-                        </div>
-                        <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="col-6 col-md-3 col-xl-3">
                             <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
                                 <span class="kpi-label text-secondary d-block">Total Recaudado</span>
                                 <div class="kpi-value text-dark" id="lblTotalIngresosMes">$ 0</div>
+                                <small class="text-muted mt-1 d-block text-truncate" id="lblMetodosResumenPeriodo" style="font-size: 0.75rem;">Sin cobros</small>
                             </div>
                         </div>
-                        <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="col-6 col-md-3 col-xl-3">
                             <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
-                                <span class="kpi-label text-secondary d-block">Variedad con Ventas</span>
-                                <div class="kpi-value text-dark" id="lblVariedadProductosMes">0</div>
+                                <span class="kpi-label text-secondary d-block">Unidades Vendidas</span>
+                                <div class="kpi-value text-dark" id="lblTotalUnidadesMes">0</div>
+                                <small class="text-muted mt-1 d-block" id="lblVariedadProductosMes" style="font-size: 0.76rem;">0 productos distintos</small>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3 col-xl-3">
+                            <div class="card card-kpi border bg-white shadow-xs rounded-4 h-100">
+                                <span class="kpi-label text-secondary d-block">Producto Más Vendido (#1)</span>
+                                <div class="kpi-value text-dark text-truncate" id="lblTopProductoNombre" style="font-size: 1.15rem;">-</div>
+                                <small class="text-muted mt-1 d-block" id="lblTopProductoVentas" style="font-size: 0.76rem;">0 unidades</small>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Tabla de Ranking de Productos -->
-                    <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0" id="tablaProductosMasVendidos">
-                                <thead class="table-light border-bottom">
-                                    <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
-                                        <th class="ps-3 py-3" style="width: 85px;">Puesto</th>
-                                        <th class="py-3" style="min-width: 180px;">Producto / Sabores</th>
-                                        <th class="py-3" style="min-width: 120px;">Categoría</th>
-                                        <th class="py-3 text-center" style="min-width: 130px;">Ventas en el Mes</th>
-                                        <th class="py-3 text-end" style="min-width: 110px;">Precio Prom.</th>
-                                        <th class="py-3 text-end" style="min-width: 120px;">Total Recaudado</th>
-                                        <th class="py-3 pe-3 text-end" style="min-width: 130px;">% Ventas</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tablaProductosBody">
-                                    <tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando ranking de productos...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <!-- Paginador de Productos -->
-                        <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginadorProductosContainer">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="small text-secondary fw-semibold">Mostrar:</span>
-                                <select class="form-select form-select-sm bg-white" id="selectProductosPorPagina" style="width: auto; font-size: 0.82rem;" onchange="cambiarProductosPorPagina(this.value)">
-                                    <option value="5">5 por pág.</option>
-                                    <option value="10" selected>10 por pág.</option>
-                                    <option value="25">25 por pág.</option>
-                                    <option value="50">50 por pág.</option>
-                                </select>
-                                <span class="small text-secondary fw-semibold ms-2" id="lblPaginadorProductosInfo">
-                                    Mostrando 0 a 0 de 0 productos
-                                </span>
+                    <!-- Buscador y Filtro de Producto Específico -->
+                    <div class="card border bg-white shadow-xs rounded-4 p-3 mb-3 analisis-filter-card" id="toolbarFiltrosVentas">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="small fw-bold text-secondary">
+                                <i class="fa-solid fa-filter text-success me-1"></i>
+                                Consultar producto específico o filtrar ranking
                             </div>
-                            <nav aria-label="Navegación de productos">
-                                <ul class="pagination pagination-sm pagination-custom mb-0" id="ulPaginacionProductos">
-                                    <!-- Inyectado dinámicamente -->
-                                </ul>
-                            </nav>
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="chkDesglosarSabores" onchange="onToggleDesglosarSabores()">
+                                    <label class="form-check-label small fw-semibold text-secondary" for="chkDesglosarSabores">Desglosar por sabor</label>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2 d-none" id="btnLimpiarTodosFiltrosProducto" onclick="limpiarFiltroProductoAnalisis()">
+                                    <i class="fa-solid fa-xmark me-1"></i>Limpiar filtro
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-12 col-md-5">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-body-tertiary border-end-0">
+                                        <i class="fa-solid fa-magnifying-glass text-secondary"></i>
+                                    </span>
+                                    <input type="text" class="form-control border-start-0" id="inputBuscarProductoAnalisis" placeholder="Ej: Pizza personal, Hawaiana, Gaseosa..." oninput="onBuscarProductoAnalisis()" autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary d-none" id="btnLimpiarBusquedaProducto" onclick="limpiarFiltroProductoAnalisis()" title="Limpiar búsqueda">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <select class="form-select form-select-sm" id="selectProductoEspecificoAnalisis" onchange="onSeleccionarProductoAnalisis()">
+                                    <option value="">Todos los productos (elegir uno...)</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3">
+                                <select class="form-select form-select-sm" id="selectCategoriaAnalisis" onchange="aplicarFiltrosProductosAnalisis()">
+                                    <option value="">Todas las categorías</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tarjeta Destacada de Resultado para Producto Específico -->
+                    <div id="tarjetaResultadoProducto" class="d-none mb-3"></div>
+
+                    <!-- Pestañas: Ranking de Productos vs Ventas por Día -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <ul class="nav nav-pills nav-pills-custom gap-1" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link active d-flex align-items-center gap-2 py-1.5 px-3" id="tabRankingProductosBtn" onclick="cambiarTabAnalisis('productos')">
+                                    <i class="fa-solid fa-trophy text-warning"></i>
+                                    <span>Productos Más Vendidos</span>
+                                    <span class="badge bg-white text-dark border rounded-pill" id="badgeCountProductosAnalisis">0</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link d-flex align-items-center gap-2 py-1.5 px-3" id="tabVentasPorDiaBtn" onclick="cambiarTabAnalisis('dias')">
+                                    <i class="fa-solid fa-calendar-days"></i>
+                                    <span>Ventas por Día</span>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill" id="badgeCountDiasAnalisis">0</span>
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- PANEL TAB 1: Tabla de Ranking de Productos -->
+                    <div id="panelRankingProductos">
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0" id="tablaProductosMasVendidos">
+                                    <thead class="table-light border-bottom">
+                                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
+                                            <th class="ps-3 py-3" style="width: 80px;">Puesto</th>
+                                            <th class="py-3" style="min-width: 190px;">Producto / Sabores</th>
+                                            <th class="py-3" style="min-width: 115px;">Categoría</th>
+                                            <th class="py-3 text-center" style="min-width: 135px;">Unidades Vendidas</th>
+                                            <th class="py-3 text-center" style="min-width: 105px;">En N° Ventas</th>
+                                            <th class="py-3 text-end" style="min-width: 105px;">Precio Prom.</th>
+                                            <th class="py-3 text-end" style="min-width: 120px;">Total Recaudado</th>
+                                            <th class="py-3 pe-3 text-end" style="min-width: 125px;">% Unidades</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaProductosBody">
+                                        <tr><td colspan="8" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando ranking de productos...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <!-- Paginador de Productos -->
+                            <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginadorProductosContainer">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="small text-secondary fw-semibold">Mostrar:</span>
+                                    <select class="form-select form-select-sm bg-white" id="selectProductosPorPagina" style="width: auto; font-size: 0.82rem;" onchange="cambiarProductosPorPagina(this.value)">
+                                        <option value="5">5 por pág.</option>
+                                        <option value="10" selected>10 por pág.</option>
+                                        <option value="25">25 por pág.</option>
+                                        <option value="50">50 por pág.</option>
+                                    </select>
+                                    <span class="small text-secondary fw-semibold ms-2" id="lblPaginadorProductosInfo">
+                                        Mostrando 0 a 0 de 0 productos
+                                    </span>
+                                </div>
+                                <nav aria-label="Navegación de productos">
+                                    <ul class="pagination pagination-sm pagination-custom mb-0" id="ulPaginacionProductos">
+                                        <!-- Inyectado dinámicamente -->
+                                    </ul>
+                                </nav>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PANEL TAB 2: Ventas por Día -->
+                    <div id="panelVentasPorDia" class="d-none">
+                        <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0" id="tablaVentasPorDia">
+                                    <thead class="table-light border-bottom">
+                                        <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
+                                            <th class="ps-3 py-3" style="min-width: 170px;">Fecha</th>
+                                            <th class="py-3 text-center" style="min-width: 115px;">N° de Ventas</th>
+                                            <th class="py-3 text-center" style="min-width: 110px;">Unidades</th>
+                                            <th class="py-3" style="min-width: 185px;">Desglose Métodos</th>
+                                            <th class="py-3 text-end" style="min-width: 125px;">Total del Día</th>
+                                            <th class="py-3 text-end" style="min-width: 120px;">% Período</th>
+                                            <th class="py-3 pe-3 text-end" style="min-width: 115px;">Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaVentasPorDiaBody">
+                                        <tr><td colspan="7" class="text-center py-5 text-muted">Selecciona un período para ver el desglose diario.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -232,9 +381,9 @@
     <script src="config.js"></script>
     <script src="js/supabaseClient.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/db.js?v=1.3"></script>
+    <script src="js/db.js?v=1.4"></script>
     <script src="js/printStation.js?v=1.0"></script>
     <script src="js/ui.js"></script>
-    <script src="js/ventas.js?v=1.3"></script>
+    <script src="js/ventas.js?v=1.4"></script>
 </body>
 </html>
