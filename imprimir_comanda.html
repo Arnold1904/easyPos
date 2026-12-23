@@ -49,16 +49,18 @@
         .btn-print { background-color: #f97316; }
         .btn-close-win { background-color: #5b6b7f; }
 
-        /* Contenedor del Ticket / Comanda (58mm real) */
+        /* Contenedor del Ticket / Comanda (58mm real -> cabezal 48mm) */
         .ticket {
-            width: 54mm;
+            width: 48mm;
             max-width: 100%;
             background: #ffffff;
-            padding: 2mm 2mm;
+            padding: 2mm 1.5mm 2mm 1mm;
             color: #000000;
             box-shadow: 0 4px 20px rgba(0,0,0,0.12);
             font-size: 12px;
             line-height: 1.22;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
 
         .text-center { text-align: center; }
@@ -66,7 +68,7 @@
         .header-stars {
             font-size: 13px;
             font-weight: 900;
-            letter-spacing: 0.2px;
+            letter-spacing: 0px;
             margin-bottom: 3px;
         }
 
@@ -94,6 +96,7 @@
 
         .meta-row {
             margin-bottom: 1px;
+            overflow-wrap: anywhere;
             word-break: break-word;
         }
 
@@ -131,6 +134,7 @@
             font-size: 13.5px;
             font-weight: 900;
             line-height: 1.22;
+            overflow-wrap: anywhere;
             word-break: break-word;
         }
 
@@ -148,6 +152,7 @@
         }
 
         .sabor-item {
+            overflow-wrap: anywhere;
             word-break: break-word;
         }
 
@@ -156,6 +161,7 @@
             margin-left: 4px;
             font-size: 11px;
             line-height: 1.2;
+            overflow-wrap: anywhere;
             word-break: break-word;
         }
 
@@ -165,6 +171,7 @@
             border: 1px dashed #000000;
             font-size: 11px;
             line-height: 1.2;
+            overflow-wrap: anywhere;
             word-break: break-word;
         }
 
@@ -191,8 +198,8 @@
             }
 
             html, body {
-                width: 54mm !important;
-                max-width: 54mm !important;
+                width: 48mm !important;
+                max-width: 48mm !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #ffffff !important;
@@ -210,11 +217,13 @@
             }
 
             .ticket {
-                width: 52mm !important;
-                max-width: 52mm !important;
-                padding: 1.5mm 2mm 2mm 2mm !important;
-                margin: 0 auto !important;
+                width: 46mm !important;
+                max-width: 46mm !important;
+                padding: 1.5mm 1.5mm 2mm 0.5mm !important;
+                margin: 0 !important;
                 font-size: 12px !important;
+                overflow-wrap: anywhere !important;
+                word-break: break-word !important;
                 box-shadow: none !important;
                 border: none !important;
                 display: block !important;
@@ -251,7 +260,7 @@
     <div class="ticket" id="comandaTicket">
         <!-- Encabezado compacto -->
         <div class="text-center">
-            <div class="header-stars" id="txtHeaderComanda">*** COMANDA COCINA ***</div>
+            <div class="header-stars" id="txtHeaderComanda">** COMANDA COCINA **</div>
         </div>
 
         <!-- Caja de Destino (Mesa / Llevar / Domicilio) -->
@@ -360,7 +369,7 @@
             const esAnexo = !!data.es_anexo;
 
             if (headerStars) {
-                headerStars.textContent = esAnexo ? '** COMANDA ANEXO **' : '*** COMANDA COCINA ***';
+                headerStars.textContent = esAnexo ? '** COMANDA ANEXO **' : '** COMANDA COCINA **';
             }
             if (tablaHeader) {
                 tablaHeader.textContent = esAnexo ? 'CANT  PRODUCTO NUEVO' : 'CANT  PRODUCTO';

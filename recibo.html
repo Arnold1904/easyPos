@@ -64,17 +64,19 @@
             background-color: #5b6b7f; /* Pizarra */
         }
 
-        /* Contenedor del Ticket (58mm) */
+        /* Contenedor del Ticket (58mm -> cabezal 48mm) */
         .ticket {
-            width: 54mm;
+            width: 48mm;
             max-width: 100%;
             background: #ffffff;
-            padding: 2mm 2.5mm;
+            padding: 2mm 1.5mm 2mm 1mm;
             color: #000000;
             box-shadow: 0 4px 20px rgba(0,0,0,0.12);
             font-size: 10.5px;
             font-weight: bold;
             line-height: 1.2;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
 
         .text-center { text-align: center; }
@@ -84,7 +86,7 @@
         .header-stars {
             font-size: 12px;
             font-weight: 900;
-            letter-spacing: 0.2px;
+            letter-spacing: 0px;
             margin-bottom: 2px;
         }
 
@@ -166,6 +168,7 @@
             display: flex;
             justify-content: space-between;
             align-items: baseline;
+            gap: 3px;
             font-size: 10.5px;
             font-weight: 900;
             line-height: 1.2;
@@ -173,9 +176,11 @@
 
         .item-name {
             flex: 1;
-            padding-right: 4px;
+            min-width: 0;
+            padding-right: 2px;
             font-size: 10.5px;
             font-weight: 900;
+            overflow-wrap: anywhere;
             word-break: break-word;
         }
 
@@ -183,6 +188,7 @@
             font-size: 10.5px;
             font-weight: 900;
             white-space: nowrap;
+            flex-shrink: 0;
         }
 
         .item-unit-price {
@@ -204,9 +210,21 @@
         .total-row {
             display: flex;
             justify-content: space-between;
+            gap: 4px;
             margin: 2px 0;
             font-size: 10px;
             font-weight: bold;
+        }
+
+        .total-row > span:first-child {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .total-row > span:last-child,
+        .total-row > strong:last-child {
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
         .total-final {
@@ -250,8 +268,8 @@
             }
 
             html, body {
-                width: 54mm !important;
-                max-width: 54mm !important;
+                width: 48mm !important;
+                max-width: 48mm !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #ffffff !important;
@@ -269,11 +287,13 @@
             }
 
             .ticket {
-                width: 52mm !important;
-                max-width: 52mm !important;
-                padding: 1.5mm 2mm 2mm 2mm !important;
-                margin: 0 auto !important;
+                width: 46mm !important;
+                max-width: 46mm !important;
+                padding: 1.5mm 1.5mm 2mm 0.5mm !important;
+                margin: 0 !important;
                 font-size: 11.5px !important;
+                overflow-wrap: anywhere !important;
+                word-break: break-word !important;
                 box-shadow: none !important;
                 border: none !important;
                 display: block !important;
@@ -314,7 +334,7 @@
             <div id="rcbLogoContainer" style="display: none; text-align: center; margin-bottom: 6px;">
                 <img id="rcbLogoImg" src="" alt="Logo" class="ticket-logo">
             </div>
-            <div class="header-stars">*** RECIBO DE PAGO ***</div>
+            <div class="header-stars">** RECIBO DE PAGO **</div>
             <div class="header-empresa" id="rcbNombreRestaurante">Pizzería La Jugada Master</div>
             <div class="header-fiscal" id="rcbInfoFiscal">
                 <div id="rcbNit">NIT: 900.123.456-7</div>
@@ -342,7 +362,7 @@
 
         <!-- Encabezados de Columna -->
         <div class="table-header">
-            <span>CANT&nbsp;&nbsp;PRODUCTO / PRECIO</span>
+            <span>CANT PRODUCTO</span>
             <span>TOTAL</span>
         </div>
 
