@@ -9,7 +9,7 @@
     <!-- FontAwesome 6.5.2 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <!-- Estilos del POS -->
-    <link rel="stylesheet" href="css/style.css?v=1.4">
+    <link rel="stylesheet" href="css/style.css?v=1.5">
 </head>
 <body>
 
@@ -370,7 +370,192 @@
                     </div>
                 </div>
 
+                <!-- ============================================================== -->
+                <!-- VISTA 3: HISTORIAL DE PEDIDOS Y REIMPRESIÓN                    -->
+                <!-- ============================================================== -->
+                <div id="vistaHistorialPedidos" class="d-none">
+                    <!-- Encabezado -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                        <div>
+                            <h2 class="fw-bold mb-1 d-flex align-items-center gap-2 text-dark">
+                                <i class="fa-solid fa-clock-rotate-left text-primary fs-3"></i>
+                                <span>Historial de Pedidos</span>
+                            </h2>
+                            <p class="text-secondary small mb-0">Consulta todos los pedidos realizados y vuelve a imprimir su factura, precuenta o comanda en un clic.</p>
+                        </div>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-semibold" id="lblPeriodoActivoHistorial">
+                            <i class="fa-regular fa-calendar me-1"></i> Hoy
+                        </span>
+                    </div>
+
+                    <!-- Barra de Filtros de Historial -->
+                    <div class="card border bg-white shadow-xs rounded-4 p-3 mb-3 analisis-filter-card" id="cardFiltrosHistorial">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                            <div class="d-flex flex-wrap align-items-center gap-1.5" id="grupoPresetsHistorial">
+                                <span class="small fw-bold text-secondary me-1">
+                                    <i class="fa-solid fa-bolt text-warning me-1"></i>Rápido:
+                                </span>
+                                <button type="button" class="btn btn-sm period-preset-btn active" data-preset-hist="hoy" onclick="aplicarPresetHistorial('hoy')">Hoy</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset-hist="ayer" onclick="aplicarPresetHistorial('ayer')">Ayer</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset-hist="7dias" onclick="aplicarPresetHistorial('7dias')">Últimos 7 días</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset-hist="mes_actual" onclick="aplicarPresetHistorial('mes_actual')">Este mes</button>
+                                <button type="button" class="btn btn-sm period-preset-btn" data-preset-hist="ultimos_100" onclick="aplicarPresetHistorial('ultimos_100')">Últimos 100</button>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="d-flex align-items-center gap-1.5 bg-body-tertiary px-2 py-1 rounded-3 border">
+                                    <label class="form-label small fw-semibold text-secondary mb-0" for="filtroDesdeHistorial">Desde:</label>
+                                    <input type="date" class="form-control form-control-sm border-0 bg-transparent fw-semibold py-0.5" id="filtroDesdeHistorial" style="width: 138px;" onchange="onCambioFechaManualHistorial()">
+                                </div>
+                                <div class="d-flex align-items-center gap-1.5 bg-body-tertiary px-2 py-1 rounded-3 border">
+                                    <label class="form-label small fw-semibold text-secondary mb-0" for="filtroHastaHistorial">Hasta:</label>
+                                    <input type="date" class="form-control form-control-sm border-0 bg-transparent fw-semibold py-0.5" id="filtroHastaHistorial" style="width: 138px;" onchange="onCambioFechaManualHistorial()">
+                                </div>
+                                <button type="button" class="btn btn-primary btn-sm px-3 py-1.5 fw-semibold d-flex align-items-center gap-1.5 rounded-3 shadow-xs" onclick="cargarHistorialPedidos()">
+                                    <i class="fa-solid fa-rotate"></i>
+                                    <span>Consultar</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-12 col-md-6">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-body-tertiary border-end-0">
+                                        <i class="fa-solid fa-magnifying-glass text-secondary"></i>
+                                    </span>
+                                    <input type="text" class="form-control border-start-0" id="inputBuscarHistorial" placeholder="Buscar por #pedido, mesa, cliente o producto..." oninput="aplicarFiltrosHistorial()" autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary d-none" id="btnLimpiarBusquedaHistorial" onclick="limpiarFiltrosHistorial()" title="Limpiar filtros">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" id="selectEstadoHistorial" onchange="aplicarFiltrosHistorial()">
+                                    <option value="">Todos los estados</option>
+                                    <option value="pagado">Pagados</option>
+                                    <option value="activos">En curso (Activos)</option>
+                                    <option value="cancelado">Cancelados</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <select class="form-select form-select-sm" id="selectTipoHistorial" onchange="aplicarFiltrosHistorial()">
+                                    <option value="">Todos los tipos</option>
+                                    <option value="mesa">Mesa</option>
+                                    <option value="llevar">Para Llevar</option>
+                                    <option value="domicilio">Domicilio</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mini Contadores de Historial -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-6 col-md-3">
+                            <div class="card border bg-white shadow-xs rounded-3 px-3 py-2 d-flex flex-row align-items-center justify-content-between">
+                                <span class="small fw-semibold text-secondary">Total Pedidos</span>
+                                <span class="fs-5 fw-bold text-dark" id="lblHistCountTotal">0</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="card border bg-white shadow-xs rounded-3 px-3 py-2 d-flex flex-row align-items-center justify-content-between">
+                                <span class="small fw-semibold text-success">Pagados</span>
+                                <span class="fs-5 fw-bold text-success" id="lblHistCountPagados">0</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="card border bg-white shadow-xs rounded-3 px-3 py-2 d-flex flex-row align-items-center justify-content-between">
+                                <span class="small fw-semibold text-warning-emphasis">En Curso</span>
+                                <span class="fs-5 fw-bold text-warning-emphasis" id="lblHistCountActivos">0</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="card border bg-white shadow-xs rounded-3 px-3 py-2 d-flex flex-row align-items-center justify-content-between">
+                                <span class="small fw-semibold text-danger">Cancelados</span>
+                                <span class="fs-5 fw-bold text-danger" id="lblHistCountCancelados">0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tabla de Historial de Pedidos -->
+                    <div class="card border bg-white shadow-xs rounded-4 overflow-hidden mb-3">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0" id="tablaHistorialPedidos">
+                                <thead class="table-light border-bottom">
+                                    <tr class="text-secondary small fw-bold text-uppercase" style="font-size: 0.78rem;">
+                                        <th class="ps-3 py-3" style="min-width: 105px;">Pedido</th>
+                                        <th class="py-3" style="min-width: 120px;">Fecha / Hora</th>
+                                        <th class="py-3" style="min-width: 145px;">Mesa / Tipo</th>
+                                        <th class="py-3" style="min-width: 210px;">Productos</th>
+                                        <th class="py-3 text-center" style="min-width: 110px;">Estado</th>
+                                        <th class="py-3 text-end" style="min-width: 110px;">Total</th>
+                                        <th class="py-3 pe-3 text-end" style="min-width: 255px;">Reimprimir</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaHistorialPedidosBody">
+                                    <tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando historial de pedidos...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Paginador de Historial -->
+                        <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginadorHistorialContainer">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small text-secondary fw-semibold">Mostrar:</span>
+                                <select class="form-select form-select-sm bg-white" id="selectHistorialPorPagina" style="width: auto; font-size: 0.82rem;" onchange="cambiarHistorialPorPagina(this.value)">
+                                    <option value="10" selected>10 por pág.</option>
+                                    <option value="25">25 por pág.</option>
+                                    <option value="50">50 por pág.</option>
+                                </select>
+                                <span class="small text-secondary fw-semibold ms-2" id="lblPaginadorHistorialInfo">
+                                    Mostrando 0 a 0 de 0 pedidos
+                                </span>
+                            </div>
+                            <nav aria-label="Navegación de historial">
+                                <ul class="pagination pagination-sm pagination-custom mb-0" id="ulPaginacionHistorial">
+                                    <!-- Inyectado dinámicamente -->
+                                </ul>
+                            </nav>
+                        </div>
+                    </div>
+                </div>
+
             </main>
+        </div>
+    </div>
+
+    <!-- MODAL DETALLE DE PEDIDO EN HISTORIAL -->
+    <div class="modal fade" id="modalDetallePedidoHistorial" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+                <div class="modal-header bg-light p-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2" id="modalDetallePedidoHistTitulo">
+                        <i class="fa-solid fa-receipt text-primary"></i>
+                        <span>Detalle de Pedido</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body p-4" id="modalDetallePedidoHistBody">
+                    <!-- Inyectado dinámicamente -->
+                </div>
+                <div class="modal-footer bg-light p-3 border-top d-flex flex-wrap justify-content-between gap-2">
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1.5" id="btnModalReimpFactura">
+                            <i class="fa-solid fa-file-invoice-dollar"></i>
+                            <span>Imprimir Factura</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary fw-semibold d-inline-flex align-items-center gap-1.5" id="btnModalReimpPrecuenta">
+                            <i class="fa-solid fa-file-lines"></i>
+                            <span>Imprimir Precuenta</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-warning text-dark fw-semibold d-inline-flex align-items-center gap-1.5" id="btnModalReimpComanda">
+                            <i class="fa-solid fa-fire-burner"></i>
+                            <span>Imprimir Comanda</span>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -381,9 +566,9 @@
     <script src="config.js"></script>
     <script src="js/supabaseClient.js"></script>
     <script src="js/auth.js"></script>
-    <script src="js/db.js?v=1.4"></script>
+    <script src="js/db.js?v=1.5"></script>
     <script src="js/printStation.js?v=1.0"></script>
     <script src="js/ui.js"></script>
-    <script src="js/ventas.js?v=1.4"></script>
+    <script src="js/ventas.js?v=1.5"></script>
 </body>
 </html>

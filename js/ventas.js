@@ -5,12 +5,20 @@
  * Ranking de Productos Más Vendidos y consulta de producto específico.
  */
 
-let vistaActiva = 'ventas'; // 'ventas' | 'mas_vendidos'
+let vistaActiva = 'ventas'; // 'ventas' | 'mas_vendidos' | 'historial'
 
 // Estado en memoria para Reporte de Ventas (tickets diarios)
 let todasLasVentas = [];
 let paginaVentasActual = 1;
 let ventasPorPagina = 10;
+
+// Estado en memoria para Historial de Pedidos (reimpresión)
+let todosLosPedidosHistorial = [];
+let pedidosHistorialFiltrados = [];
+let paginaHistorialActual = 1;
+let historialPorPagina = 10;
+let presetHistorialActivo = 'hoy'; // 'hoy' | 'ayer' | '7dias' | 'mes_actual' | 'ultimos_100' | null
+let historialCargadoUnaVez = false;
 
 // Estado en memoria para Análisis por Período y Productos
 let pedidosPeriodoActual = [];
@@ -145,13 +153,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         const inputMes = document.getElementById('filtroMesProductos');
         if (inputMes) inputMes.value = mesActual;
 
+        const inputDesdeHist = document.getElementById('filtroDesdeHistorial');
+        if (inputDesdeHist) inputDesdeHist.value = hoy;
+
+        const inputHastaHist = document.getElementById('filtroHastaHistorial');
+        if (inputHastaHist) inputHastaHist.value = hoy;
+
         // Cargar reporte de ventas por defecto
         await cargarReporteVentas();
     }
 });
 
 // -----------------------------------------------------------------
-// 1. CONFIGURACIÓN DEL BOTÓN DE CAMBIO EN NAVBAR
+// 1. CONFIGURACIÓN DE BOTONES DE NAVEGACIÓN EN NAVBAR
 // -----------------------------------------------------------------
 function configurarBotonNavbar() {
     const slot = document.getElementById('topbarActionsSlot');
@@ -159,10 +173,23 @@ function configurarBotonNavbar() {
 
     slot.classList.remove('d-none');
     slot.innerHTML = `
-        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3 text-nowrap" id="btnSwitchVista" onclick="alternarVistaPrincipal()" title="Consultar ventas por día o período y productos más vendidos">
-            <i class="fa-solid fa-chart-pie text-warning"></i>
-            <span id="lblBtnSwitchVista">Resumen y Productos</span>
-        </button>
+        <div class="ventas-nav-tabs" role="tablist" aria-label="Vistas de Ventas">
+            <button type="button" class="ventas-nav-btn active" id="btnNavVistaVentas" onclick="alternarVistaPrincipal('ventas')" title="Reporte diario de ventas y tickets">
+                <i class="fa-solid fa-receipt text-success"></i>
+                <span class="nav-text-full">Tickets</span>
+                <span class="nav-text-short d-none">Tickets</span>
+            </button>
+            <button type="button" class="ventas-nav-btn" id="btnNavVistaAnalisis" onclick="alternarVistaPrincipal('mas_vendidos')" title="Consultar ventas por día o período y productos más vendidos">
+                <i class="fa-solid fa-chart-pie text-warning"></i>
+                <span class="nav-text-full">Resumen y Productos</span>
+                <span class="nav-text-short d-none">Resumen</span>
+            </button>
+            <button type="button" class="ventas-nav-btn" id="btnNavVistaHistorial" onclick="alternarVistaPrincipal('historial')" title="Historial de pedidos para reimprimir factura, precuenta o comanda">
+                <i class="fa-solid fa-clock-rotate-left text-primary"></i>
+                <span class="nav-text-full">Historial</span>
+                <span class="nav-text-short d-none">Historial</span>
+            </button>
+        </div>
     `;
 }
 
@@ -175,41 +202,37 @@ function alternarVistaPrincipal(vistaObjetivo = null) {
 
     const secVentas = document.getElementById('vistaReporteVentas');
     const secProds = document.getElementById('vistaProductosMasVendidos');
-    const btnSwitch = document.getElementById('btnSwitchVista');
+    const secHist = document.getElementById('vistaHistorialPedidos');
     const tituloDisplay = document.getElementById('paginaTituloDisplay');
 
+    const btnVentas = document.getElementById('btnNavVistaVentas');
+    const btnAnalisis = document.getElementById('btnNavVistaAnalisis');
+    const btnHist = document.getElementById('btnNavVistaHistorial');
+
+    if (secVentas) secVentas.classList.toggle('d-none', vistaActiva !== 'ventas');
+    if (secProds) secProds.classList.toggle('d-none', vistaActiva !== 'mas_vendidos');
+    if (secHist) secHist.classList.toggle('d-none', vistaActiva !== 'historial');
+
+    if (btnVentas) btnVentas.classList.toggle('active', vistaActiva === 'ventas');
+    if (btnAnalisis) btnAnalisis.classList.toggle('active', vistaActiva === 'mas_vendidos');
+    if (btnHist) btnHist.classList.toggle('active', vistaActiva === 'historial');
+
     if (vistaActiva === 'mas_vendidos') {
-        if (secVentas) secVentas.classList.add('d-none');
-        if (secProds) secProds.classList.remove('d-none');
-
         if (tituloDisplay) tituloDisplay.textContent = 'Resumen y Productos';
-
-        if (btnSwitch) {
-            btnSwitch.className = 'btn btn-sm btn-outline-secondary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3 text-nowrap';
-            btnSwitch.innerHTML = `
-                <i class="fa-solid fa-receipt text-success"></i>
-                <span id="lblBtnSwitchVista">Ver Tickets Diarios</span>
-            `;
-        }
-
         if (!analisisCargadoUnaVez) {
             aplicarPresetPeriodo('hoy');
         } else {
             cargarAnalisisPeriodo();
         }
-    } else {
-        if (secProds) secProds.classList.add('d-none');
-        if (secVentas) secVentas.classList.remove('d-none');
-
-        if (tituloDisplay) tituloDisplay.textContent = 'Reporte de Ventas';
-
-        if (btnSwitch) {
-            btnSwitch.className = 'btn btn-sm btn-outline-primary fw-semibold d-flex align-items-center gap-1.5 shadow-xs px-2.5 py-1.5 rounded-3 text-nowrap';
-            btnSwitch.innerHTML = `
-                <i class="fa-solid fa-chart-pie text-warning"></i>
-                <span id="lblBtnSwitchVista">Resumen y Productos</span>
-            `;
+    } else if (vistaActiva === 'historial') {
+        if (tituloDisplay) tituloDisplay.textContent = 'Historial de Pedidos';
+        if (!historialCargadoUnaVez) {
+            aplicarPresetHistorial('hoy');
+        } else {
+            cargarHistorialPedidos();
         }
+    } else {
+        if (tituloDisplay) tituloDisplay.textContent = 'Reporte de Ventas';
     }
 }
 
@@ -1489,6 +1512,544 @@ function cambiarProductosPorPagina(nuevoLimite) {
     productosPorPagina = parseInt(nuevoLimite, 10) || 10;
     paginaProductosActual = 1;
     renderizarPaginaProductos(paginaProductosActual);
+}
+
+// -----------------------------------------------------------------
+// 3B. HISTORIAL DE PEDIDOS Y REIMPRESIÓN (FACTURA / PRECUENTA / COMANDA)
+// -----------------------------------------------------------------
+function actualizarBotonesPresetHistorialUI() {
+    document.querySelectorAll('#grupoPresetsHistorial [data-preset-hist]').forEach(btn => {
+        const isAct = btn.getAttribute('data-preset-hist') === presetHistorialActivo;
+        btn.classList.toggle('active', isAct);
+    });
+}
+
+function aplicarPresetHistorial(preset) {
+    const ahora = new Date();
+    const hoyIso = formatearFechaLocalISO(ahora);
+    const ayerIso = formatearFechaLocalISO(sumarDiasLocal(ahora, -1));
+    presetHistorialActivo = preset;
+
+    const inputDesde = document.getElementById('filtroDesdeHistorial');
+    const inputHasta = document.getElementById('filtroHastaHistorial');
+
+    if (preset === 'hoy') {
+        if (inputDesde) inputDesde.value = hoyIso;
+        if (inputHasta) inputHasta.value = hoyIso;
+    } else if (preset === 'ayer') {
+        if (inputDesde) inputDesde.value = ayerIso;
+        if (inputHasta) inputHasta.value = ayerIso;
+    } else if (preset === '7dias') {
+        const hace6Iso = formatearFechaLocalISO(sumarDiasLocal(ahora, -6));
+        if (inputDesde) inputDesde.value = hace6Iso;
+        if (inputHasta) inputHasta.value = hoyIso;
+    } else if (preset === 'mes_actual') {
+        const primeroMes = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-01`;
+        if (inputDesde) inputDesde.value = primeroMes;
+        if (inputHasta) inputHasta.value = hoyIso;
+    } else if (preset === 'ultimos_100') {
+        if (inputDesde) inputDesde.value = '';
+        if (inputHasta) inputHasta.value = '';
+    }
+
+    actualizarBotonesPresetHistorialUI();
+    cargarHistorialPedidos();
+}
+
+function onCambioFechaManualHistorial() {
+    presetHistorialActivo = null;
+    actualizarBotonesPresetHistorialUI();
+    cargarHistorialPedidos();
+}
+
+async function cargarHistorialPedidos() {
+    historialCargadoUnaVez = true;
+    const tbody = document.getElementById('tablaHistorialPedidosBody');
+    const lblPeriodo = document.getElementById('lblPeriodoActivoHistorial');
+
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando historial de pedidos...</td></tr>';
+    }
+
+    const inputDesde = document.getElementById('filtroDesdeHistorial');
+    const inputHasta = document.getElementById('filtroHastaHistorial');
+    let desde = (inputDesde?.value || '').trim();
+    let hasta = (inputHasta?.value || '').trim();
+
+    if (desde && hasta && hasta < desde) {
+        const tmp = desde;
+        desde = hasta;
+        hasta = tmp;
+        if (inputDesde) inputDesde.value = desde;
+        if (inputHasta) inputHasta.value = hasta;
+    }
+
+    let etiqueta = 'Últimos 100 pedidos';
+    if (desde || hasta) {
+        const fIni = desde || hasta;
+        const fFin = hasta || desde;
+        if (fIni === fFin) {
+            const hoyIso = formatearFechaLocalISO(new Date());
+            const ayerIso = formatearFechaLocalISO(sumarDiasLocal(new Date(), -1));
+            if (fIni === hoyIso) etiqueta = `Hoy — ${formatearFechaLegible(fIni)}`;
+            else if (fIni === ayerIso) etiqueta = `Ayer — ${formatearFechaLegible(fIni)}`;
+            else etiqueta = formatearFechaLegible(fIni);
+        } else {
+            etiqueta = `${formatearFechaLegible(fIni, 'corto')} al ${formatearFechaLegible(fFin, 'corto')}`;
+        }
+    }
+
+    if (lblPeriodo) {
+        lblPeriodo.innerHTML = `<i class="fa-regular fa-calendar me-1"></i> ${escapeHtml(etiqueta)}`;
+    }
+
+    const { pedidos, error } = await DB.obtenerHistorialPedidos({
+        fechaInicio: desde || null,
+        fechaFin: hasta || null,
+        limit: 100
+    });
+
+    if (error && window.posToast) {
+        window.posToast(`Aviso al consultar historial: ${error}`, 'warning');
+    }
+
+    todosLosPedidosHistorial = pedidos || [];
+    aplicarFiltrosHistorial();
+}
+
+function limpiarFiltrosHistorial() {
+    const inputBusq = document.getElementById('inputBuscarHistorial');
+    const selEst = document.getElementById('selectEstadoHistorial');
+    const selTipo = document.getElementById('selectTipoHistorial');
+    if (inputBusq) inputBusq.value = '';
+    if (selEst) selEst.value = '';
+    if (selTipo) selTipo.value = '';
+    aplicarFiltrosHistorial();
+}
+
+function filtrarListaPedidosHistorial(lista, { texto = '', estado = '', tipo = '' } = {}) {
+    const q = (texto || '').trim();
+    return (lista || []).filter(p => {
+        // Filtro por estado
+        if (estado === 'pagado' && p.estado !== 'pagado') return false;
+        if (estado === 'cancelado' && p.estado !== 'cancelado') return false;
+        if (estado === 'activos' && !['abierto', 'en_preparacion', 'servido'].includes(p.estado)) return false;
+
+        // Filtro por tipo de pedido
+        const tipoNorm = (p.tipo_pedido === 'para_llevar') ? 'llevar' : (p.tipo_pedido || 'mesa');
+        if (tipo && tipoNorm !== tipo) return false;
+
+        // Filtro por texto libre (#id, mesa, cliente, mesero, productos y sabores)
+        if (q) {
+            const qLimpia = q.replace(/^#/, '');
+            const mesaTxt = p.mesas?.numero ? `mesa ${p.mesas.numero} ${p.mesas.numero}` : '';
+            const itemsTxt = (p.pedido_detalles || [])
+                .map(d => `${d.productos?.nombre || ''} ${d.sabores || ''}`)
+                .join(' ');
+            const objetivo = `#${p.id} ${p.id} ${mesaTxt} ${p.cliente_nombre || ''} ${p.usuarios?.nombre || ''} ${tipoNorm} ${itemsTxt}`;
+            if (!coincideBusquedaInteligente(objetivo, qLimpia)) return false;
+        }
+
+        return true;
+    });
+}
+
+function aplicarFiltrosHistorial() {
+    const texto = (document.getElementById('inputBuscarHistorial')?.value || '').trim();
+    const estado = (document.getElementById('selectEstadoHistorial')?.value || '').trim();
+    const tipo = (document.getElementById('selectTipoHistorial')?.value || '').trim();
+
+    const btnLimpiar = document.getElementById('btnLimpiarBusquedaHistorial');
+    if (btnLimpiar) btnLimpiar.classList.toggle('d-none', !(texto || estado || tipo));
+
+    pedidosHistorialFiltrados = filtrarListaPedidosHistorial(todosLosPedidosHistorial, { texto, estado, tipo });
+
+    // Actualizar contadores sobre la lista filtrada
+    let cntPagados = 0, cntActivos = 0, cntCancelados = 0;
+    pedidosHistorialFiltrados.forEach(p => {
+        if (p.estado === 'pagado') cntPagados++;
+        else if (p.estado === 'cancelado') cntCancelados++;
+        else cntActivos++;
+    });
+
+    const elTot = document.getElementById('lblHistCountTotal');
+    const elPag = document.getElementById('lblHistCountPagados');
+    const elAct = document.getElementById('lblHistCountActivos');
+    const elCan = document.getElementById('lblHistCountCancelados');
+    if (elTot) elTot.textContent = numberFormat(pedidosHistorialFiltrados.length);
+    if (elPag) elPag.textContent = numberFormat(cntPagados);
+    if (elAct) elAct.textContent = numberFormat(cntActivos);
+    if (elCan) elCan.textContent = numberFormat(cntCancelados);
+
+    paginaHistorialActual = 1;
+    renderizarPaginaHistorial(paginaHistorialActual);
+}
+
+function obtenerBadgeEstadoPedido(estado) {
+    if (estado === 'pagado') {
+        return '<span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Pagado</span>';
+    }
+    if (estado === 'en_preparacion') {
+        return '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fw-semibold"><i class="fa-solid fa-fire-burner me-1"></i>Cocina</span>';
+    }
+    if (estado === 'servido') {
+        return '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2.5 py-1 rounded-pill fw-semibold"><i class="fa-solid fa-bell-concierge me-1"></i>Servido</span>';
+    }
+    if (estado === 'cancelado') {
+        return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-semibold"><i class="fa-solid fa-ban me-1"></i>Cancelado</span>';
+    }
+    return '<span class="badge bg-secondary-subtle text-secondary border px-2.5 py-1 rounded-pill fw-semibold"><i class="fa-regular fa-clock me-1"></i>Abierto</span>';
+}
+
+function obtenerDestinoHtmlPedido(p) {
+    const rawCli = (p.cliente_nombre || '').trim();
+    const cliName = rawCli ? escapeHtml(rawCli) : '';
+    const mesero = p.usuarios?.nombre ? escapeHtml(p.usuarios.nombre) : '';
+
+    const esParaLlevar = (p.tipo_pedido === 'llevar' || p.tipo_pedido === 'para_llevar');
+    const esDomicilio = (p.tipo_pedido === 'domicilio');
+
+    let badge = '';
+    let mostrarCli = false;
+
+    if (esParaLlevar) {
+        mostrarCli = Boolean(cliName && !/^cliente\s*para\s*llevar$/i.test(rawCli) && rawCli.toLowerCase() !== 'general');
+        badge = '<span class="badge bg-warning text-dark px-2 py-1 rounded-2 fw-semibold"><i class="fa-solid fa-bag-shopping me-1"></i>Para Llevar</span>';
+    } else if (esDomicilio) {
+        mostrarCli = Boolean(cliName && rawCli.toLowerCase() !== 'general');
+        badge = '<span class="badge bg-info text-white px-2 py-1 rounded-2 fw-semibold"><i class="fa-solid fa-motorcycle me-1"></i>Domicilio</span>';
+    } else {
+        let numMesa = String(p.mesas?.numero || p.mesa_numero || '-').trim();
+        if (numMesa !== '-' && !numMesa.toLowerCase().startsWith('mesa')) {
+            numMesa = `Mesa ${numMesa}`;
+        }
+        const cliEsMesa = /^mesa\s*\d+/i.test(rawCli) || rawCli.toLowerCase() === numMesa.toLowerCase();
+        mostrarCli = Boolean(cliName && rawCli.toLowerCase() !== 'general' && !cliEsMesa);
+        badge = `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-2 fw-semibold"><i class="fa-solid fa-chair me-1"></i>${escapeHtml(numMesa)}</span>`;
+    }
+
+    return `
+        <div>
+            ${badge}
+            ${mostrarCli ? `<div class="small text-dark fw-semibold mt-1" style="font-size: 0.78rem;">${cliName}</div>` : ''}
+            ${mesero ? `<div class="text-muted" style="font-size: 0.72rem;"><i class="fa-regular fa-user me-1"></i>${mesero}</div>` : ''}
+        </div>
+    `;
+}
+
+function renderizarPaginaHistorial(pagina) {
+    const tbody = document.getElementById('tablaHistorialPedidosBody');
+    if (!tbody) return;
+
+    const lista = pedidosHistorialFiltrados;
+
+    if (lista.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7" class="text-center py-5 text-muted">
+                    <i class="fa-solid fa-clock-rotate-left fs-1 text-secondary opacity-50 mb-2 d-block"></i>
+                    No se encontraron pedidos con los filtros seleccionados.
+                </td>
+            </tr>
+        `;
+        actualizarPaginadorHistorial(0, 0, 0, 1, 1);
+        return;
+    }
+
+    const totalRegistros = lista.length;
+    const totalPaginas = Math.ceil(totalRegistros / historialPorPagina);
+    paginaHistorialActual = Math.max(1, Math.min(pagina, totalPaginas));
+
+    const inicio = (paginaHistorialActual - 1) * historialPorPagina;
+    const fin = Math.min(inicio + historialPorPagina, totalRegistros);
+    const pedidosPagina = lista.slice(inicio, fin);
+
+    let html = '';
+    pedidosPagina.forEach(p => {
+        const dt = p.creado_en ? new Date(p.creado_en) : null;
+        const fechaStr = dt ? dt.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '--/--/--';
+        const horaStr = dt ? dt.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+
+        const detalles = p.pedido_detalles || [];
+        let itemsPreviewHtml = '<span class="text-muted small">Sin ítems</span>';
+        if (detalles.length > 0) {
+            const primeros = detalles.slice(0, 2).map(d => {
+                const nom = escapeHtml(d.productos?.nombre || 'Producto');
+                const sab = (d.sabores && String(d.sabores).trim())
+                    ? ` <span class="text-muted">(${escapeHtml(String(d.sabores).trim())})</span>`
+                    : '';
+                return `<div class="text-truncate"><strong class="text-dark">[${d.cantidad || 1}]</strong> ${nom}${sab}</div>`;
+            }).join('');
+            const restantes = detalles.length > 2
+                ? `<div class="text-primary fw-semibold" style="font-size: 0.74rem; cursor: pointer;" onclick="verDetallePedidoHistorial(${p.id})">+${detalles.length - 2} producto(s) más...</div>`
+                : '';
+            itemsPreviewHtml = `<div class="historial-items-preview">${primeros}${restantes}</div>`;
+        }
+
+        const esPagado = p.estado === 'pagado';
+        const metodoSub = (esPagado && p.metodo_pago)
+            ? `<div class="text-muted text-capitalize" style="font-size: 0.72rem;">${escapeHtml(p.metodo_pago)}</div>`
+            : '';
+
+        const btnFacturaHtml = esPagado
+            ? `<button type="button" class="btn btn-sm btn-outline-success btn-reprint" onclick="reimprimirFacturaHistorial(${p.id})" title="Reimprimir Factura / Recibo de Pago">
+                    <i class="fa-solid fa-file-invoice-dollar"></i><span>Factura</span>
+               </button>`
+            : `<button type="button" class="btn btn-sm btn-outline-secondary btn-reprint opacity-50" disabled title="La factura solo está disponible para pedidos pagados">
+                    <i class="fa-solid fa-file-invoice-dollar"></i><span>Factura</span>
+               </button>`;
+
+        html += `
+            <tr>
+                <td class="ps-3">
+                    <div class="d-flex align-items-center gap-1.5">
+                        <span class="badge-ticket">#${p.id}</span>
+                        <button type="button" class="btn btn-sm btn-light border py-0.5 px-1.5" onclick="verDetallePedidoHistorial(${p.id})" title="Ver detalle completo del pedido">
+                            <i class="fa-solid fa-eye text-secondary" style="font-size: 0.76rem;"></i>
+                        </button>
+                    </div>
+                </td>
+                <td>
+                    <div class="fw-semibold text-dark" style="font-size: 0.86rem;">${horaStr}</div>
+                    <small class="text-muted" style="font-size: 0.74rem;">${fechaStr}</small>
+                </td>
+                <td>${obtenerDestinoHtmlPedido(p)}</td>
+                <td>${itemsPreviewHtml}</td>
+                <td class="text-center">${obtenerBadgeEstadoPedido(p.estado)}</td>
+                <td class="text-end">
+                    <strong class="fs-6 fw-bold text-dark">${MONEDA} ${numberFormat(p.total)}</strong>
+                    ${metodoSub}
+                </td>
+                <td class="pe-3 text-end">
+                    <div class="btn-reprint-group">
+                        ${btnFacturaHtml}
+                        <button type="button" class="btn btn-sm btn-outline-primary btn-reprint" onclick="reimprimirPrecuentaHistorial(${p.id})" title="Reimprimir Precuenta">
+                            <i class="fa-solid fa-file-lines"></i><span>Precuenta</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-reprint btn-reprint-comanda" onclick="reimprimirComandaHistorial(${p.id})" title="Reimprimir Comanda completa">
+                            <i class="fa-solid fa-fire-burner"></i><span>Comanda</span>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    });
+
+    tbody.innerHTML = html;
+    actualizarPaginadorHistorial(inicio + 1, fin, totalRegistros, paginaHistorialActual, totalPaginas);
+}
+
+function actualizarPaginadorHistorial(desde, hasta, total, paginaActual, totalPaginas) {
+    const lblInfo = document.getElementById('lblPaginadorHistorialInfo');
+    const ulPag = document.getElementById('ulPaginacionHistorial');
+
+    if (lblInfo) {
+        lblInfo.textContent = total === 0
+            ? 'Mostrando 0 a 0 de 0 pedidos'
+            : `Mostrando ${desde} a ${hasta} de ${total} pedidos`;
+    }
+
+    if (!ulPag) return;
+
+    if (total === 0) {
+        ulPag.innerHTML = `
+            <li class="page-item disabled"><span class="page-link"><i class="fa-solid fa-chevron-left small"></i></span></li>
+            <li class="page-item active"><span class="page-link">1</span></li>
+            <li class="page-item disabled"><span class="page-link"><i class="fa-solid fa-chevron-right small"></i></span></li>
+        `;
+        return;
+    }
+
+    let itemsHtml = '';
+    const prevDisabled = paginaActual <= 1 ? 'disabled' : '';
+    itemsHtml += `
+        <li class="page-item ${prevDisabled}">
+            <a class="page-link" href="javascript:void(0)" onclick="${paginaActual > 1 ? `cambiarPaginaHistorial(${paginaActual - 1})` : 'return false;'}" aria-label="Anterior">
+                <i class="fa-solid fa-chevron-left small"></i>
+            </a>
+        </li>
+    `;
+
+    if (totalPaginas <= 1) {
+        itemsHtml += `<li class="page-item active"><span class="page-link">1</span></li>`;
+    } else {
+        for (let i = 1; i <= totalPaginas; i++) {
+            if (i === 1 || i === totalPaginas || (i >= paginaActual - 1 && i <= paginaActual + 1)) {
+                const active = (i === paginaActual) ? 'active' : '';
+                itemsHtml += `
+                    <li class="page-item ${active}">
+                        <a class="page-link" href="javascript:void(0)" onclick="cambiarPaginaHistorial(${i})">${i}</a>
+                    </li>
+                `;
+            } else if (i === paginaActual - 2 || i === paginaActual + 2) {
+                itemsHtml += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+            }
+        }
+    }
+
+    const nextDisabled = paginaActual >= totalPaginas ? 'disabled' : '';
+    itemsHtml += `
+        <li class="page-item ${nextDisabled}">
+            <a class="page-link" href="javascript:void(0)" onclick="${paginaActual < totalPaginas ? `cambiarPaginaHistorial(${paginaActual + 1})` : 'return false;'}" aria-label="Siguiente">
+                <i class="fa-solid fa-chevron-right small"></i>
+            </a>
+        </li>
+    `;
+
+    ulPag.innerHTML = itemsHtml;
+}
+
+function cambiarPaginaHistorial(nuevaPagina) {
+    renderizarPaginaHistorial(nuevaPagina);
+}
+
+function cambiarHistorialPorPagina(nuevoLimite) {
+    historialPorPagina = parseInt(nuevoLimite, 10) || 10;
+    paginaHistorialActual = 1;
+    renderizarPaginaHistorial(paginaHistorialActual);
+}
+
+function verDetallePedidoHistorial(pedidoId) {
+    const p = todosLosPedidosHistorial.find(item => String(item.id) === String(pedidoId));
+    const modalEl = document.getElementById('modalDetallePedidoHistorial');
+    const titulo = document.getElementById('modalDetallePedidoHistTitulo');
+    const body = document.getElementById('modalDetallePedidoHistBody');
+    const btnFac = document.getElementById('btnModalReimpFactura');
+    const btnPre = document.getElementById('btnModalReimpPrecuenta');
+    const btnCom = document.getElementById('btnModalReimpComanda');
+
+    if (!p || !modalEl || !body) return;
+
+    const esPagado = p.estado === 'pagado';
+    const fechaCreado = p.creado_en ? new Date(p.creado_en).toLocaleString('es-CO') : '--';
+    const detalles = p.pedido_detalles || [];
+
+    if (titulo) {
+        titulo.innerHTML = `
+            <i class="fa-solid fa-receipt text-primary"></i>
+            <span>Pedido #${p.id}</span>
+            <span class="ms-1">${obtenerBadgeEstadoPedido(p.estado)}</span>
+        `;
+    }
+
+    if (btnFac) {
+        btnFac.disabled = !esPagado;
+        btnFac.title = esPagado ? 'Imprimir Factura / Recibo de Pago' : 'Solo disponible para pedidos pagados';
+        btnFac.onclick = () => reimprimirFacturaHistorial(p.id);
+    }
+    if (btnPre) {
+        btnPre.onclick = () => reimprimirPrecuentaHistorial(p.id);
+    }
+    if (btnCom) {
+        btnCom.onclick = () => reimprimirComandaHistorial(p.id);
+    }
+
+    let itemsHtml = '<p class="text-muted text-center py-3 mb-0">Sin productos registrados en este pedido.</p>';
+    if (detalles.length > 0) {
+        itemsHtml = '<div class="list-group list-group-flush">';
+        detalles.forEach(d => {
+            const cant = parseInt(d.cantidad || 1, 10);
+            const nom = escapeHtml(d.productos?.nombre || 'Producto');
+            const prec = parseFloat(d.precio_unitario || d.productos?.precio || 0);
+            const sub = parseFloat(d.subtotal || (cant * prec));
+            const sab = (d.sabores && String(d.sabores).trim())
+                ? `<div class="small text-secondary"><i class="fa-solid fa-pizza-slice text-warning me-1"></i>${escapeHtml(String(d.sabores).trim())}</div>`
+                : '';
+            const nota = (d.notas && String(d.notas).trim())
+                ? `<div class="small text-muted fst-italic"><i class="fa-regular fa-note-sticky me-1"></i>${escapeHtml(String(d.notas).trim())}</div>`
+                : '';
+
+            itemsHtml += `
+                <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="fw-bold text-dark"><span class="badge bg-secondary-subtle text-dark me-1">${cant}x</span>${nom}</div>
+                        ${sab}
+                        ${nota}
+                        <div class="text-muted" style="font-size: 0.74rem;">Unit: ${MONEDA} ${numberFormat(prec)}</div>
+                    </div>
+                    <strong class="text-dark text-nowrap">${MONEDA} ${numberFormat(sub)}</strong>
+                </div>
+            `;
+        });
+        itemsHtml += '</div>';
+    }
+
+    let pagoHtml = '<div class="small text-muted">Aún sin cobro registrado.</div>';
+    if (esPagado) {
+        const ef = parseFloat(p.pago_efectivo || 0);
+        const tar = parseFloat(p.pago_tarjeta || 0);
+        const trf = parseFloat(p.pago_transferencia || 0);
+        const lineas = [];
+        if (ef > 0) lineas.push(`<div class="d-flex justify-content-between"><span>Efectivo:</span><strong class="text-success">${MONEDA} ${numberFormat(ef)}</strong></div>`);
+        if (tar > 0) lineas.push(`<div class="d-flex justify-content-between"><span>Tarjeta:</span><strong class="text-primary">${MONEDA} ${numberFormat(tar)}</strong></div>`);
+        if (trf > 0) lineas.push(`<div class="d-flex justify-content-between"><span>Transferencia:</span><strong class="text-warning-emphasis">${MONEDA} ${numberFormat(trf)}</strong></div>`);
+        pagoHtml = `
+            <div class="small">
+                <div class="mb-1"><span class="text-secondary">Método:</span> <strong class="text-capitalize">${escapeHtml(p.metodo_pago || 'General')}</strong></div>
+                ${lineas.join('')}
+            </div>
+        `;
+    }
+
+    body.innerHTML = `
+        <div class="row g-3 mb-3 small">
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 bg-light border h-100">
+                    <div class="fw-bold text-dark mb-2">Información del Pedido</div>
+                    <div class="mb-1">${obtenerDestinoHtmlPedido(p)}</div>
+                    <div><span class="text-secondary">Fecha creación:</span> ${fechaCreado}</div>
+                    ${p.telefono_cliente ? `<div><span class="text-secondary">Teléfono:</span> ${escapeHtml(p.telefono_cliente)}</div>` : ''}
+                    ${p.direccion_entrega ? `<div><span class="text-secondary">Dirección:</span> ${escapeHtml(p.direccion_entrega)}</div>` : ''}
+                    ${p.notas ? `<div class="mt-1 p-2 rounded bg-white border"><span class="text-secondary fw-semibold">Notas:</span> ${escapeHtml(p.notas)}</div>` : ''}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="fw-bold text-dark mb-2">Pago y Totales</div>
+                        ${pagoHtml}
+                    </div>
+                    <div class="border-top pt-2 mt-2 d-flex justify-content-between align-items-center">
+                        <span class="fw-bold text-dark">TOTAL:</span>
+                        <span class="fs-5 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-3 rounded-3 border bg-white">
+            <div class="fw-bold text-dark small mb-2">
+                <i class="fa-solid fa-utensils text-warning me-1"></i>
+                Productos del Pedido (${detalles.length})
+            </div>
+            ${itemsHtml}
+        </div>
+    `;
+
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
+function reimprimirFacturaHistorial(pedidoId) {
+    if (!pedidoId) return;
+    window.open(`recibo.html?id=${pedidoId}&auto=true`, `recibo_${pedidoId}`, 'width=440,height=680,top=60,left=60,scrollbars=yes');
+}
+
+function reimprimirPrecuentaHistorial(pedidoId) {
+    if (!pedidoId) return;
+    if (window.UI && typeof window.UI.imprimirPrecuentaPedido === 'function') {
+        window.UI.imprimirPrecuentaPedido(pedidoId);
+        return;
+    }
+    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+}
+
+async function reimprimirComandaHistorial(pedidoId) {
+    if (!pedidoId) return;
+    if (window.PrintStation && typeof window.PrintStation.enviarComandaPorPedidoId === 'function') {
+        await window.PrintStation.enviarComandaPorPedidoId(pedidoId, false);
+        return;
+    }
+    window.open(`imprimir_comanda.html?id=${pedidoId}&auto=true`, `comanda_${pedidoId}_${Date.now()}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
 // -----------------------------------------------------------------

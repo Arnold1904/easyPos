@@ -1837,6 +1837,76 @@ const DB = {
         }
     },
 
+    async obtenerHistorialPedidos({ fechaInicio = null, fechaFin = null, limit = 100 } = {}) {
+        const sb = window.getSupabase();
+        if (!sb) return { pedidos: [], error: null };
+
+        const selectCols = `
+            id, tipo_pedido, mesa_id, cliente_nombre, telefono_cliente, direccion_entrega,
+            estado, metodo_pago, pago_efectivo, pago_tarjeta, pago_transferencia,
+            subtotal, total, notas, creado_en, actualizado_en,
+            mesas ( id, numero ),
+            usuarios ( id, nombre ),
+            pedido_detalles (
+                id, cantidad, precio_unitario, subtotal, sabores, notas,
+                productos ( id, nombre, precio )
+            )
+        `;
+
+        const inicioIso = fechaInicio ? this.rangoLocalAIso(fechaInicio, false) : null;
+        const finIso = fechaFin ? this.rangoLocalAIso(fechaFin, true) : null;
+
+        try {
+            // Modo "Últimos N pedidos" sin filtro de fechas
+            if (!inicioIso && !finIso) {
+                const { data, error } = await sb
+                    .from('pedidos')
+                    .select(selectCols)
+                    .order('id', { ascending: false })
+                    .limit(Math.max(1, parseInt(limit, 10) || 100));
+
+                if (error) {
+                    console.error('[DB] Error obteniendo historial reciente de pedidos:', error);
+                    return { pedidos: [], error: error.message };
+                }
+                return { pedidos: data || [], error: null };
+            }
+
+            // Modo por rango de fechas con paginación por lotes (evita tope de 1000 filas)
+            const pageSize = 500;
+            let offset = 0;
+            const todos = [];
+
+            while (true) {
+                let query = sb
+                    .from('pedidos')
+                    .select(selectCols)
+                    .order('id', { ascending: false })
+                    .range(offset, offset + pageSize - 1);
+
+                if (inicioIso) query = query.gte('creado_en', inicioIso);
+                if (finIso) query = query.lte('creado_en', finIso);
+
+                const { data, error } = await query;
+                if (error) {
+                    console.error('[DB] Error obteniendo historial de pedidos por fecha:', error);
+                    return { pedidos: todos, error: error.message };
+                }
+
+                const lote = data || [];
+                todos.push(...lote);
+
+                if (lote.length < pageSize) break;
+                offset += pageSize;
+            }
+
+            return { pedidos: todos, error: null };
+        } catch (err) {
+            console.error('[DB] Excepción obteniendo historial de pedidos:', err);
+            return { pedidos: [], error: err.message || 'Error consultando historial de pedidos' };
+        }
+    },
+
     async obtenerProductosMasVendidos(filtroMes) {
         const sb = window.getSupabase();
         if (!sb) return [];
