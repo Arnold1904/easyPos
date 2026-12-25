@@ -154,6 +154,14 @@ function actualizarMetricas() {
 // ==========================================
 // 3. RENDERIZADO DE COMANDAS
 // ==========================================
+function formatearFechaHoraComanda(fechaIso) {
+    if (!fechaIso) return '';
+    const d = new Date(fechaIso);
+    if (isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function renderComandas() {
     const container = document.getElementById('comandasCocinaContainer');
     if (!container) return;
@@ -182,6 +190,7 @@ function renderComandas() {
     filtradas.forEach(c => {
         const isServido = (c.estado === 'servido');
         const msTimestamp = c.creado_en ? new Date(c.creado_en).getTime() : Date.now();
+        const fechaHoraTexto = formatearFechaHoraComanda(c.creado_en);
 
         // Renderizar items del pedido
         let itemsHtml = '';
@@ -203,9 +212,9 @@ function renderComandas() {
                             ` : ''}
                             ${d.notas ? `
                                 <div class="mt-1">
-                                    <small class="badge bg-danger-subtle text-danger border border-danger-subtle text-wrap">
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle text-wrap fw-bold">
                                         <i class="fa-solid fa-triangle-exclamation me-1"></i>${escapeHtml(d.notas)}
-                                    </small>
+                                    </span>
                                 </div>
                             ` : ''}
                         </div>
@@ -274,7 +283,7 @@ function renderComandas() {
                     <div class="card-header py-3 d-flex justify-content-between align-items-center bg-transparent border-bottom">
                         <div>
                             ${headerTipoHtml}
-                            <small class="text-muted d-block">Comanda #${c.id}</small>
+                            <small class="text-muted d-block">Comanda #${c.id}${fechaHoraTexto ? ` · <i class="fa-regular fa-clock me-1"></i>${fechaHoraTexto}` : ''}</small>
                         </div>
                         <div class="text-end d-flex align-items-center gap-2">
                             <button 

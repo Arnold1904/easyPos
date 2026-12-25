@@ -87,6 +87,14 @@
             line-height: 1.1;
         }
 
+        /* Fecha y hora de la comanda */
+        .meta-fecha {
+            text-align: center;
+            font-size: 10.5px;
+            line-height: 1.2;
+            margin: 2px 0 3px 0;
+        }
+
         /* Datos de entrega (solo si es cliente/domicilio) */
         .meta-cliente {
             margin: 2px 0 3px 0;
@@ -159,8 +167,8 @@
         .item-nota {
             margin-top: 2px;
             margin-left: 4px;
-            font-size: 10.5px;
-            line-height: 1.2;
+            font-size: 12px;
+            line-height: 1.22;
             overflow-wrap: anywhere;
             word-break: break-word;
         }
@@ -169,8 +177,8 @@
             margin-top: 4px;
             padding: 3px 4px;
             border: 1px dashed #000000;
-            font-size: 10.5px;
-            line-height: 1.2;
+            font-size: 12px;
+            line-height: 1.22;
             overflow-wrap: anywhere;
             word-break: break-word;
         }
@@ -234,12 +242,13 @@
 
             .header-stars { font-size: 12.5px !important; }
             .mesa-text { font-size: 17.5px !important; }
+            .meta-fecha { font-size: 10.5px !important; }
             .meta-cliente { font-size: 10.5px !important; }
             .table-header { font-size: 11px !important; }
             .item-title { font-size: 13px !important; }
             .sabor-separator { font-size: 11px !important; }
             .sabores-list { font-size: 12px !important; }
-            .item-nota, .nota-general-box { font-size: 10.5px !important; }
+            .item-nota, .nota-general-box { font-size: 12px !important; }
             .footer-text { font-size: 10.5px !important; }
         }
     </style>
@@ -267,6 +276,9 @@
         <div class="mesa-box">
             <div class="mesa-text" id="txtDestinoGrande">MESA --</div>
         </div>
+
+        <!-- Fecha y hora de la comanda -->
+        <div class="meta-fecha" id="txtFechaHora">Fecha: --/--/---- --:--</div>
 
         <!-- Datos de cliente/entrega (solo si aplica en llevar/domicilio) -->
         <div id="metaClienteExtra" class="meta-cliente" style="display: none;"></div>
@@ -326,6 +338,18 @@
                 .split(',')
                 .map(s => s.trim())
                 .filter(Boolean);
+        }
+
+        function formatearFechaHora(fechaIso) {
+            let d = fechaIso ? new Date(fechaIso) : new Date();
+            if (isNaN(d.getTime())) d = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const dia = pad(d.getDate());
+            const mes = pad(d.getMonth() + 1);
+            const anio = d.getFullYear();
+            const hora = pad(d.getHours());
+            const min = pad(d.getMinutes());
+            return `${dia}/${mes}/${anio} ${hora}:${min}`;
         }
 
         let printJobIdActual = null;
@@ -388,6 +412,12 @@
                 destinoBox.textContent = 'DOMICILIO';
             } else {
                 destinoBox.textContent = 'COCINA';
+            }
+
+            // Fecha y hora de la comanda
+            const fechaHoraEl = document.getElementById('txtFechaHora');
+            if (fechaHoraEl) {
+                fechaHoraEl.textContent = `Fecha: ${formatearFechaHora(data.fecha_hora || data.creado_en)}`;
             }
 
             // Datos adicionales solo si hay cliente real / domicilio
@@ -492,6 +522,9 @@
                         comandaData = { ...job.payload };
                         if (job.es_anexo) comandaData.es_anexo = true;
                         if (job.pedido_id && !comandaData.id) comandaData.id = job.pedido_id;
+                        if (!comandaData.fecha_hora && !comandaData.creado_en && job.creado_en) {
+                            comandaData.fecha_hora = job.creado_en;
+                        }
                     }
                 } catch (e) {
                     console.warn('[Impresión] Error obteniendo trabajo de cola:', e);
@@ -540,6 +573,7 @@
                             cliente_nombre: p.cliente_nombre,
                             telefono_cliente: p.telefono_cliente,
                             direccion_entrega: p.direccion_entrega,
+                            fecha_hora: p.creado_en || null,
                             notas: p.notas || '',
                             items: (p.pedido_detalles || []).map(d => ({
                                 cantidad: d.cantidad,
