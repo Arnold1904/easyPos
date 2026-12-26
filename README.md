@@ -14,17 +14,23 @@ Esta carpeta contiene la versión moderna y 100% desacoplada del sistema POS par
 ### Paso 2: Vincular las Credenciales
 1. En tu proyecto de Supabase, dirígete a **Project Settings -> API**.
 2. Copia la **Project URL** y la clave pública **Project API Keys (anon / public)**.
-3. Abre el archivo **`js/config.js`** y reemplaza los valores:
-   ```javascript
-   window.CONFIG = {
-       SUPABASE_URL: "https://TU_PROYECTO.supabase.co",
-       SUPABASE_ANON_KEY: "TU_CLAVE_ANONIMA"
-   };
+3. Para uso local, crea un archivo **`.env`** en la raíz con:
+   ```env
+   SUPABASE_URL=https://TU_PROYECTO.supabase.co
+   SUPABASE_ANON_KEY=TU_CLAVE_ANONIMA
    ```
+   y ejecuta:
+   ```bash
+   node build-config.js
+   ```
+   Esto genera automáticamente `js/config.js` (ignorado en Git).
 
 ### Paso 3: Probar Localmente
 Inicia un servidor web estático local desde la raíz del repositorio:
 ```bash
+# Generar js/config.js desde .env
+node build-config.js
+
 # Con Python
 python3 -m http.server 8000
 
@@ -34,15 +40,10 @@ npx serve .
 Accede a `http://localhost:8000` en tu navegador.
 
 ### Paso 4: Desplegar en Vercel
-1. Instala el CLI de Vercel (si no lo tienes):
-   ```bash
-   npm i -g vercel
-   ```
-2. Despliega desde la raíz del proyecto:
-   ```bash
-   vercel
-   ```
-3. O conecta tu repositorio de GitHub directamente en [vercel.com](https://vercel.com).
+1. En tu proyecto de [vercel.com](https://vercel.com), configura en **Settings -> Environment Variables**:
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+2. Despliega normalmente (`vercel` o conectando GitHub): `vercel.json` ejecuta automáticamente `node build-config.js` durante el build para generar `js/config.js`.
 
 ---
 
