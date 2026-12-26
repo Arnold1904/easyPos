@@ -457,7 +457,7 @@ function imprimirComandaCocina(id) {
         PrintStation.enviarComandaPorPedidoId(id, false);
         return;
     }
-    window.open(`imprimir_comanda.html?id=${id}&auto=true`, `print_comanda_${id}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
+    window.open(`/print/imprimir_comanda.html?id=${id}&auto=true`, `print_comanda_${id}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
 }
 
 // ==========================================

@@ -456,7 +456,7 @@ const DB = {
 
             if (error) {
                 if (error.message && (error.message.includes('bucket not found') || error.message.includes('The resource was not found') || error.statusCode === '404')) {
-                    throw new Error('El bucket "productos" no existe en Supabase Storage. Debes crearlo en tu panel de Supabase o ejecutar scripts/setup_storage.sql');
+                    throw new Error('El bucket "productos" no existe en Supabase Storage. Debes crearlo en tu panel de Supabase o ejecutar sql/setup_storage.sql');
                 }
                 throw error;
             }

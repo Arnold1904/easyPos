@@ -12,7 +12,7 @@
         const key = config.SUPABASE_ANON_KEY || '';
 
         if (!url || !key || url.includes('TU_PROYECTO') || key.includes('TU_CLAVE')) {
-            console.warn('[Supabase] Credenciales no configuradas en pos-app/config.js');
+            console.warn('[Supabase] Credenciales no configuradas en js/config.js');
             return null;
         }
 

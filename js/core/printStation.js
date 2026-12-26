@@ -458,12 +458,12 @@
             const ts = Date.now();
             if (job.tipo_documento === 'precuenta') {
                 const pid = job.pedido_id || job.payload?.pedido_id || job.payload?.id || '';
-                iframe.src = `imprimir_precuenta.html?id=${encodeURIComponent(pid)}&job_id=${encodeURIComponent(job.id)}&auto=true&_t=${ts}`;
+                iframe.src = `/print/imprimir_precuenta.html?id=${encodeURIComponent(pid)}&job_id=${encodeURIComponent(job.id)}&auto=true&_t=${ts}`;
             } else {
                 const pid = job.pedido_id || job.payload?.id || '';
                 const anexoParam = job.es_anexo ? '&anexo=true' : '';
                 const testParam = job.payload?.es_prueba ? '&test=true' : '';
-                iframe.src = `imprimir_comanda.html?id=${encodeURIComponent(pid)}&job_id=${encodeURIComponent(job.id)}&auto=true${anexoParam}${testParam}&_t=${ts}`;
+                iframe.src = `/print/imprimir_comanda.html?id=${encodeURIComponent(pid)}&job_id=${encodeURIComponent(job.id)}&auto=true${anexoParam}${testParam}&_t=${ts}`;
             }
         });
     }
@@ -488,8 +488,8 @@
     // -----------------------------------------------------------------
     function abrirVentanaLocalRespaldo(tipo, pedidoId, esAnexo = false) {
         const url = tipo === 'precuenta'
-            ? `imprimir_precuenta.html?id=${pedidoId}&auto=true`
-            : `imprimir_comanda.html?id=${pedidoId}&auto=true${esAnexo ? '&anexo=true' : ''}`;
+            ? `/print/imprimir_precuenta.html?id=${pedidoId}&auto=true`
+            : `/print/imprimir_comanda.html?id=${pedidoId}&auto=true${esAnexo ? '&anexo=true' : ''}`;
         const win = window.open(url, `${tipo}_${pedidoId}_${Date.now()}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
         if (!win || win.closed || typeof win.closed === 'undefined') {
             const iframe = obtenerOcrearIframeImpresion();
@@ -527,7 +527,7 @@
         if (!res.success) {
             if (window.posAlert) {
                 posAlert(
-                    'No se pudo enviar a la cola de impresión del PC principal. Verifica que ejecutaste scripts/setup_cola_impresion.sql en Supabase. Detalle: ' + (res.error || ''),
+                    'No se pudo enviar a la cola de impresión del PC principal. Verifica que ejecutaste sql/setup_cola_impresion.sql en Supabase. Detalle: ' + (res.error || ''),
                     'warning'
                 );
             }

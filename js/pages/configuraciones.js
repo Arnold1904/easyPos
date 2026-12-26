@@ -200,7 +200,7 @@ async function guardarAjustesNegocio(e) {
         const sidebarLogo = document.querySelector('.sidebar-logo-img');
         if (sidebarLogo) {
             if (logoFinalUrl) sidebarLogo.src = logoFinalUrl;
-            else sidebarLogo.src = 'uploads/logo/logo_1789370051.png';
+            else sidebarLogo.src = '/assets/img/logo.png';
         }
 
         const res = await DB.guardarConfiguracion(payload);

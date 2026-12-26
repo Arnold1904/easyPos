@@ -93,24 +93,24 @@ const UI = {
             {
                 nombre: 'PRINCIPAL',
                 items: [
-                    { id: 'dashboard', href: 'index.html', label: 'Inicio / Panel', icon: 'fa-gauge-high', roles: ['admin'] }
+                    { id: 'dashboard', href: '/index.html', label: 'Inicio / Panel', icon: 'fa-gauge-high', roles: ['admin'] }
                 ]
             },
             {
                 nombre: 'OPERACIONES',
                 items: [
-                    { id: 'mesas', href: 'mesas.html', label: 'Mesas', icon: 'fa-chair', roles: ['admin', 'mesero', 'cajero'] },
-                    { id: 'pedidos', href: 'pedidos.html', label: 'Pedidos', icon: 'fa-receipt', roles: ['admin', 'mesero', 'cajero'] },
-                    { id: 'cocina', href: 'cocina.html', label: 'Cocina', icon: 'fa-fire-burner', roles: ['admin', 'cocina'] },
-                    { id: 'caja', href: 'caja.html', label: 'Caja', icon: 'fa-cash-register', roles: ['admin', 'cajero', 'mesero'] },
-                    { id: 'ventas', href: 'ventas.html', label: 'Ventas', icon: 'fa-chart-line', roles: ['admin', 'cajero'] },
-                    { id: 'inventario', href: 'inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked', roles: ['admin', 'cajero'] }
+                    { id: 'mesas', href: '/pages/mesas.html', label: 'Mesas', icon: 'fa-chair', roles: ['admin', 'mesero', 'cajero'] },
+                    { id: 'pedidos', href: '/pages/pedidos.html', label: 'Pedidos', icon: 'fa-receipt', roles: ['admin', 'mesero', 'cajero'] },
+                    { id: 'cocina', href: '/pages/cocina.html', label: 'Cocina', icon: 'fa-fire-burner', roles: ['admin', 'cocina'] },
+                    { id: 'caja', href: '/pages/caja.html', label: 'Caja', icon: 'fa-cash-register', roles: ['admin', 'cajero', 'mesero'] },
+                    { id: 'ventas', href: '/pages/ventas.html', label: 'Ventas', icon: 'fa-chart-line', roles: ['admin', 'cajero'] },
+                    { id: 'inventario', href: '/pages/inventario.html', label: 'Inventario', icon: 'fa-boxes-stacked', roles: ['admin', 'cajero'] }
                 ]
             },
             {
                 nombre: 'ADMINISTRACIÓN',
                 items: [
-                    { id: 'configuraciones', href: 'configuraciones.html', label: 'Configuración', icon: 'fa-gear', roles: ['admin'] }
+                    { id: 'configuraciones', href: '/pages/configuraciones.html', label: 'Configuración', icon: 'fa-gear', roles: ['admin'] }
                 ]
             }
         ];
@@ -136,14 +136,14 @@ const UI = {
 
         const sidebarContainer = document.getElementById('sidebarContainer');
         if (sidebarContainer) {
-            const logoUrl = localStorage.getItem('pos_logo') || 'uploads/logo/logo_1789370051.png';
+            const logoUrl = localStorage.getItem('pos_logo') || '/assets/img/logo.png';
             const nombreEmpresa = localStorage.getItem('pos_empresa_nombre') || 'Pizzería La Jugada';
 
             sidebarContainer.innerHTML = `
                 <aside class="sidebar" id="sidebarNav">
                     <div class="sidebar-brand-container">
-                        <a href="index.html" class="sidebar-brand-link text-decoration-none" title="${escapeHtml(nombreEmpresa)}">
-                            <img src="${escapeHtml(logoUrl)}" alt="Logo" class="sidebar-logo-img" onerror="this.src='uploads/logo/logo_1789370051.png'">
+                        <a href="/index.html" class="sidebar-brand-link text-decoration-none" title="${escapeHtml(nombreEmpresa)}">
+                            <img src="${escapeHtml(logoUrl)}" alt="Logo" class="sidebar-logo-img" onerror="this.onerror=null;this.src='/assets/img/logo.png'">
                             <span class="sidebar-brand-text">${escapeHtml(nombreEmpresa)}</span>
                         </a>
                         <button type="button" class="pin-sidebar-btn d-none d-lg-block" id="pinSidebarBtn" title="Fijar barra lateral">
@@ -271,7 +271,7 @@ const UI = {
             window.PrintStation.enviarPrecuenta(pedidoId);
             return;
         }
-        window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
+        window.open(`/print/imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
     },
 
     async reimprimirComandaInteractiva(pedidoId) {
@@ -308,7 +308,7 @@ const UI = {
             return;
         }
 
-        const url = `imprimir_comanda.html?id=${pedidoId}&auto=true${imprimirSoloAnexo ? '&anexo=true' : ''}`;
+        const url = `/print/imprimir_comanda.html?id=${pedidoId}&auto=true${imprimirSoloAnexo ? '&anexo=true' : ''}`;
         window.open(url, `comanda_${pedidoId}_${Date.now()}`, 'width=400,height=680,top=80,left=80,scrollbars=yes');
     },
 

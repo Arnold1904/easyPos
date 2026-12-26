@@ -101,22 +101,22 @@ const Auth = {
 
     cerrarSesion() {
         localStorage.removeItem(this.STORAGE_KEY);
-        window.location.href = 'login.html';
+        window.location.href = '/pages/login.html';
     },
 
     obtenerRutaInicioPorRol(rol) {
         switch (rol) {
-            case 'mesero': return 'pedidos.html';
-            case 'cajero': return 'caja.html';
-            case 'cocina': return 'cocina.html';
+            case 'mesero': return '/pages/pedidos.html';
+            case 'cajero': return '/pages/caja.html';
+            case 'cocina': return '/pages/cocina.html';
             case 'admin':
-            default: return 'index.html';
+            default: return '/index.html';
         }
     },
 
     protegerVista(rolesPermitidos = []) {
         if (!this.estaAutenticado()) {
-            window.location.href = 'login.html';
+            window.location.href = '/pages/login.html';
             return false;
         }
 

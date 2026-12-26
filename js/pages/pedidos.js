@@ -1507,7 +1507,7 @@ async function abrirVentanaImpresionComanda(pedidoId, esAnexo = false, printData
         return await PrintStation.enviarComandaPorPedidoId(pedidoId, esAnexo, opciones);
     }
 
-    const url = `imprimir_comanda.html?id=${pedidoId}&auto=true${esAnexo ? '&anexo=true' : ''}`;
+    const url = `/print/imprimir_comanda.html?id=${pedidoId}&auto=true${esAnexo ? '&anexo=true' : ''}`;
     
     // Intento 1: Ventana emergente con dimensiones de ticket térmico
     const printWin = window.open(url, `comanda_${pedidoId}_${Date.now()}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
@@ -1910,7 +1910,7 @@ async function guardarProductoSubmit(event) {
             
             Swal.fire({
                 title: 'Error al subir imagen',
-                html: `${uploadRes.error}<br><br><small class="text-secondary">Si aún no has creado el bucket en Supabase, ejecuta el script <code>scripts/setup_storage.sql</code> en el SQL Editor de tu panel de Supabase.</small>`,
+                html: `${uploadRes.error}<br><br><small class="text-secondary">Si aún no has creado el bucket en Supabase, ejecuta el script <code>sql/setup_storage.sql</code> en el SQL Editor de tu panel de Supabase.</small>`,
                 icon: 'error',
                 confirmButtonColor: '#ef4444'
             });

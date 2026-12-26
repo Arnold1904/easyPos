@@ -9,14 +9,12 @@ Esta carpeta contiene la versión moderna y 100% desacoplada del sistema POS par
 ### Paso 1: Configurar la Base de Datos en Supabase
 1. Ingresa a [supabase.com](https://supabase.com) y crea un nuevo proyecto.
 2. En el panel izquierdo de Supabase, dirígete a **SQL Editor**.
-3. Abre el archivo **`BD_nueva.sql`** (ubicado en la raíz de este repositorio).
-4. Copia todo su contenido, pégalo en el editor SQL de Supabase y presiona **RUN**.
-5. ¡Listo! Se habrán creado todas las 12 tablas, relaciones, políticas de seguridad RLS, procedimientos atómicos (RPC) para comandas/kardex/inventario y datos iniciales de prueba.
+3. Ejecuta los scripts de soporte ubicados en la carpeta **`sql/`** (`sql/setup_storage.sql`, `sql/setup_cola_impresion.sql` y `sql/setup_caja_y_cancelacion.sql`).
 
 ### Paso 2: Vincular las Credenciales
 1. En tu proyecto de Supabase, dirígete a **Project Settings -> API**.
 2. Copia la **Project URL** y la clave pública **Project API Keys (anon / public)**.
-3. Abre el archivo **`pos-app/config.js`** y reemplaza los valores:
+3. Abre el archivo **`js/config.js`** y reemplaza los valores:
    ```javascript
    window.CONFIG = {
        SUPABASE_URL: "https://TU_PROYECTO.supabase.co",
@@ -25,13 +23,13 @@ Esta carpeta contiene la versión moderna y 100% desacoplada del sistema POS par
    ```
 
 ### Paso 3: Probar Localmente
-Puedes abrir los archivos directamente o iniciar un servidor web estático local:
+Inicia un servidor web estático local desde la raíz del repositorio:
 ```bash
 # Con Python
-python3 -m http.server 8000 --directory pos-app
+python3 -m http.server 8000
 
 # O con npx serve
-npx serve pos-app
+npx serve .
 ```
 Accede a `http://localhost:8000` en tu navegador.
 
@@ -40,12 +38,11 @@ Accede a `http://localhost:8000` en tu navegador.
    ```bash
    npm i -g vercel
    ```
-2. Despliega la carpeta `pos-app`:
+2. Despliega desde la raíz del proyecto:
    ```bash
-   cd pos-app
    vercel
    ```
-3. O conecta tu repositorio de GitHub en [vercel.com](https://vercel.com) estableciendo **Root Directory** como `pos-app`.
+3. O conecta tu repositorio de GitHub directamente en [vercel.com](https://vercel.com).
 
 ---
 

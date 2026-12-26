@@ -72,7 +72,7 @@ async function cargarEstadoCaja() {
                     <i class="fa-solid fa-lock"></i>
                     <span>Cerrar Turno</span>
                 </button>
-                <a href="turnos.html" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5">
+                <a href="/pages/turnos.html" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5">
                     <i class="fa-solid fa-clock-rotate-left"></i>
                     <span>Turnos</span>
                 </a>
@@ -125,7 +125,7 @@ async function cargarEstadoCaja() {
                     <i class="fa-solid fa-key"></i>
                     <span>Abrir Turno</span>
                 </button>
-                <a href="turnos.html" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5">
+                <a href="/pages/turnos.html" class="btn btn-outline-secondary btn-sm px-3 py-1.5 rounded-3 fw-semibold bg-white shadow-xs d-flex align-items-center gap-1.5">
                     <i class="fa-solid fa-clock-rotate-left"></i>
                     <span>Turnos</span>
                 </a>
@@ -750,7 +750,7 @@ async function procesarPagoPedido() {
                 cancelButtonText: 'Cerrar'
             }).then(r => {
                 if (r.isConfirmed) {
-                    window.open(`recibo.html?id=${cobroId}&auto=true`, `recibo_${cobroId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+                    window.open(`/print/recibo.html?id=${cobroId}&auto=true`, `recibo_${cobroId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
                 }
             });
 
@@ -1086,7 +1086,7 @@ async function confirmarCierreCaja() {
                 cancelButtonText: 'Cerrar'
             }).then(r => {
                 if (r.isConfirmed) {
-                    window.open(`imprimir_cuadre.html?id=${turnoCerradoId}`, `cuadre_${turnoCerradoId}`, 'width=420,height=680,top=60,left=60,scrollbars=yes');
+                    window.open(`/print/imprimir_cuadre.html?id=${turnoCerradoId}`, `cuadre_${turnoCerradoId}`, 'width=420,height=680,top=60,left=60,scrollbars=yes');
                 }
             });
 

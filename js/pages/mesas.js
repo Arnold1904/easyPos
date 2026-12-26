@@ -386,7 +386,7 @@ function abrirModalMesa(m) {
     // 1. Botón Abrir / Ver Comanda (Admin, Mesero, Cajero)
     const btnComandar = document.getElementById('btnModalComandar');
     const txtComandar = document.getElementById('btnModalComandarTexto');
-    btnComandar.href = `pedidos.html?mesa_id=${m.id}&mesa_num=${encodeURIComponent(m.numero)}`;
+    btnComandar.href = `/pages/pedidos.html?mesa_id=${m.id}&mesa_num=${encodeURIComponent(m.numero)}`;
 
     if (m.estado === 'ocupada') {
         txtComandar.textContent = 'Ver Pedido / Añadir Platos';
@@ -399,7 +399,7 @@ function abrirModalMesa(m) {
     if (m.estado === 'ocupada' && (esAdmin || esCajero || esMesero)) {
         btnCobrar.classList.remove('d-none');
         btnCobrar.classList.add('d-flex');
-        btnCobrar.href = `caja.html?mesa_id=${m.id}${m.pedido_activo_id ? '&pedido_id=' + m.pedido_activo_id : ''}`;
+        btnCobrar.href = `/pages/caja.html?mesa_id=${m.id}${m.pedido_activo_id ? '&pedido_id=' + m.pedido_activo_id : ''}`;
     } else {
         btnCobrar.classList.add('d-none');
         btnCobrar.classList.remove('d-flex');

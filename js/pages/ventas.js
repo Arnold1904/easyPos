@@ -491,7 +491,7 @@ function cambiarVentasPorPagina(nuevoLimite) {
 
 function abrirReciboVenta(pedidoId) {
     if (!pedidoId) return;
-    window.open(`recibo.html?id=${pedidoId}`, `recibo_${pedidoId}`, 'width=440,height=680,top=60,left=60,scrollbars=yes');
+    window.open(`/print/recibo.html?id=${pedidoId}`, `recibo_${pedidoId}`, 'width=440,height=680,top=60,left=60,scrollbars=yes');
 }
 
 // -----------------------------------------------------------------
@@ -2031,7 +2031,7 @@ function verDetallePedidoHistorial(pedidoId) {
 
 function reimprimirFacturaHistorial(pedidoId) {
     if (!pedidoId) return;
-    window.open(`recibo.html?id=${pedidoId}&auto=true`, `recibo_${pedidoId}`, 'width=440,height=680,top=60,left=60,scrollbars=yes');
+    window.open(`/print/recibo.html?id=${pedidoId}&auto=true`, `recibo_${pedidoId}`, 'width=440,height=680,top=60,left=60,scrollbars=yes');
 }
 
 function reimprimirPrecuentaHistorial(pedidoId) {
@@ -2040,7 +2040,7 @@ function reimprimirPrecuentaHistorial(pedidoId) {
         window.UI.imprimirPrecuentaPedido(pedidoId);
         return;
     }
-    window.open(`imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    window.open(`/print/imprimir_precuenta.html?id=${pedidoId}&auto=true`, `precuenta_${pedidoId}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
 async function reimprimirComandaHistorial(pedidoId) {
@@ -2049,7 +2049,7 @@ async function reimprimirComandaHistorial(pedidoId) {
         await window.PrintStation.enviarComandaPorPedidoId(pedidoId, false);
         return;
     }
-    window.open(`imprimir_comanda.html?id=${pedidoId}&auto=true`, `comanda_${pedidoId}_${Date.now()}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
+    window.open(`/print/imprimir_comanda.html?id=${pedidoId}&auto=true`, `comanda_${pedidoId}_${Date.now()}`, 'width=440,height=680,top=80,left=80,scrollbars=yes');
 }
 
 // -----------------------------------------------------------------
@@ -2138,7 +2138,7 @@ async function cargarHistorialTurnos() {
                     <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 me-1" onclick="verDetalleTurnoModal(${t.id})" title="Ver detalle y gastos del turno">
                         <i class="fa-solid fa-eye"></i>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="window.open('imprimir_cuadre.html?id=${t.id}', 'cuadre_${t.id}', 'width=420,height=680,scrollbars=yes')" title="Imprimir comprobante de cuadre">
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="window.open('/print/imprimir_cuadre.html?id=${t.id}', 'cuadre_${t.id}', 'width=420,height=680,scrollbars=yes')" title="Imprimir comprobante de cuadre">
                         <i class="fa-solid fa-print"></i>
                     </button>
                 </td>
@@ -2161,7 +2161,7 @@ async function verDetalleTurnoModal(turnoId) {
     }
     body.innerHTML = '<div class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Cargando detalle...</div>';
     if (btnPrint) {
-        btnPrint.onclick = () => window.open(`imprimir_cuadre.html?id=${turnoId}`, `cuadre_${turnoId}`, 'width=420,height=680,scrollbars=yes');
+        btnPrint.onclick = () => window.open(`/print/imprimir_cuadre.html?id=${turnoId}`, `cuadre_${turnoId}`, 'width=420,height=680,scrollbars=yes');
     }
 
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
