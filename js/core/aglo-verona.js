@@ -1,4 +1,4 @@
-window.EASYPOS_AGLO = Object.freeze({ local: 'verona', activo: true });
+window.EASYPOS_AGLO = Object.freeze({ local: 'verona', activo: false });
 window.AgloVerona = (() => {
     'use strict';
     const activo = window.EASYPOS_AGLO.local === 'verona' && window.EASYPOS_AGLO.activo === true;
