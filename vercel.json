@@ -3,6 +3,7 @@
   "outputDirectory": ".",
   "cleanUrls": true,
   "rewrites": [
+    { "source": "/aglo-verona/operacion", "destination": "/api/aglo-verona" },
     { "source": "/login", "destination": "/pages/login.html" },
     { "source": "/login.html", "destination": "/pages/login.html" },
     { "source": "/mesas", "destination": "/pages/mesas.html" },
