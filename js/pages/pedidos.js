@@ -185,8 +185,18 @@ function cambiarTipoPedido(tipo) {
     if (secMesa) secMesa.style.display = (tipo === 'mesa') ? 'block' : 'none';
     if (secLlevar) secLlevar.style.display = (tipo === 'llevar') ? 'block' : 'none';
     if (secDom) secDom.style.display = (tipo === 'domicilio') ? 'block' : 'none';
+    mostrarEntregaAglo();
 
     actualizarAlertaMesaOcupada();
+}
+
+function mostrarEntregaAglo() {
+    if (!AgloVerona.activo) return;
+    const mostrar = comanda.tipoPedido === 'domicilio' && !comanda.pedidoIdAnexo;
+    document.getElementById('agloEntrega').hidden = !mostrar;
+    document.getElementById('agloSeguimiento').hidden = false;
+    document.getElementById('inputClienteRef').placeholder = mostrar ? 'Nombre de quien recibe *' : 'Nombre de cliente (Opcional)';
+    if (!mostrar) document.getElementById('agloMedio').value = '';
 }
 
 // -----------------------------------------------------------------
@@ -194,7 +204,10 @@ function cambiarTipoPedido(tipo) {
 // -----------------------------------------------------------------
 async function actualizarPedidosActivos() {
     try {
-        pedidosActivosTotales = await DB.obtenerPedidosActivos();
+        const stamp = revisionAcceso;
+        const activos = await DB.obtenerPedidosActivos();
+        if (stamp !== revisionAcceso) return;
+        pedidosActivosTotales = activos.filter(AgloVerona.ventaVisible);
 
         // Actualizar badges en topbar y modal
         const badgeTop = document.getElementById('badgeTotalPedidosActivosTop');
@@ -428,6 +441,7 @@ function renderModalPedidosActivos() {
             const dir = (p.direccion_entrega || '').toLowerCase();
             const id = (p.id || '').toString();
             return numMesa.includes(busquedaPedidosActivosModal) ||
+                   (AgloVerona.integrado(p) && String(p.aglo_codigo || '').toLowerCase().includes(busquedaPedidosActivosModal)) ||
                    cli.includes(busquedaPedidosActivosModal) ||
                    tel.includes(busquedaPedidosActivosModal) ||
                    dir.includes(busquedaPedidosActivosModal) ||
@@ -504,6 +518,7 @@ function renderModalPedidosActivos() {
                         <div class="text-secondary" style="font-size: 0.75rem;">Atendido por: ${escapeHtml(mesero)}</div>
                     </div>
 
+                    ${AgloVerona.estadoHtml(p, true)}
                     <!-- Acordeón de ítems -->
                     <div class="mb-2.5">
                         <button class="btn btn-sm btn-light w-100 text-start py-1 px-2 border rounded-2 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePedModal_${p.id}" style="font-size: 0.75rem;">
@@ -524,14 +539,14 @@ function renderModalPedidosActivos() {
                                 <span class="text-secondary small d-block" style="font-size: 0.7rem;">Total acumulado:</span>
                                 <strong class="fs-6 fw-bold text-success">${MONEDA} ${numberFormat(p.total)}</strong>
                             </div>
-                            <button type="button" class="btn btn-sm text-white py-1 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #10b981; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})">
+                            <button type="button" class="btn btn-sm text-white py-1 px-2.5 fw-bold d-flex align-items-center gap-1 shadow-xs" style="background-color: #10b981; border: none; border-radius: 6px;" onclick="seleccionarPedidoParaAnexar(${p.id})" ${AgloVerona.bloqueaEditar(p) ? 'disabled title="Coordina los cambios con la central"' : ''}>
                                 <i class="fa-solid fa-paperclip"></i>
                                 <span>Editar / Anexar</span>
                             </button>
                         </div>
                         <div class="d-flex flex-wrap gap-1.5 justify-content-between">
                             <div class="d-flex gap-1.5">
-                                <button type="button" class="btn btn-sm btn-warning text-dark py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="reimprimirComandaModal(${p.id})" title="Reimprimir Comanda de Cocina">
+                                <button type="button" class="btn btn-sm btn-warning text-dark py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="reimprimirComandaModal(${p.id})" title="Reimprimir Comanda de Cocina" ${AgloVerona.bloqueaComanda(p) ? 'disabled' : ''}>
                                     <i class="fa-solid fa-fire-burner"></i>
                                     <span>Comanda</span>
                                 </button>
@@ -540,7 +555,7 @@ function renderModalPedidosActivos() {
                                     <span>Precuenta</span>
                                 </button>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="cancelarPedidoDesdeModal(${p.id})" title="Eliminar cuenta (no saldrá en cuadre de caja)">
+                            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold d-flex align-items-center gap-1 shadow-xs" onclick="cancelarPedidoDesdeModal(${p.id})" ${AgloVerona.bloqueaAnular(p) ? 'disabled title="Coordina la cancelación con la central"' : 'title="Eliminar cuenta (no saldrá en cuadre de caja)"'}>
                                 <i class="fa-solid fa-trash-can"></i>
                                 <span>Eliminar</span>
                             </button>
@@ -559,12 +574,15 @@ function imprimirPrecuentaModal(pedidoId) {
 }
 
 function reimprimirComandaModal(pedidoId) {
+    const p = pedidosActivosTotales.find(row => String(row.id) === String(pedidoId));
+    if (!p || AgloVerona.bloqueaComanda(p)) return posAlert('Revisa el estado del pedido antes de reimprimir.');
     UI.reimprimirComandaInteractiva(pedidoId);
 }
 
 async function cancelarPedidoDesdeModal(pedidoId) {
     const p = pedidosActivosTotales.find(x => x.id === pedidoId);
     if (!p) return;
+    if (AgloVerona.bloqueaAnular(p)) return posAlert(AgloVerona.conflicto);
 
     await UI.confirmarYCancelarPedido(p, async () => {
         if (comanda.pedidoIdAnexo === pedidoId) {
@@ -581,6 +599,10 @@ async function cancelarPedidoDesdeModal(pedidoId) {
 function seleccionarPedidoParaAnexar(pedidoId, conservarItemsNuevos = false) {
     const p = pedidosActivosTotales.find(x => x.id === pedidoId);
     if (!p) return;
+    if (AgloVerona.bloqueaEditar(p)) {
+        poblarSelectsPedidosActivos();
+        return Swal.fire({title:'Pedido #' + Number(p.id), html:AgloVerona.estadoHtml(p) + AgloVerona.conflicto});
+    }
 
     // Cerrar modal si estaba abierto
     const modalEl = document.getElementById('modalPedidosActivos');
@@ -675,7 +697,9 @@ function actualizarBannerAnexo(p) {
     titulo.textContent = `Editando / Anexando: ${dest} (#${p.id})`;
     const rawCli = (p.cliente_nombre && p.cliente_nombre.toLowerCase() !== 'general') ? p.cliente_nombre : '';
     const cliStr = rawCli ? `Cliente: <b>${escapeHtml(rawCli)}</b> • ` : '';
-    detalle.innerHTML = `${cliStr}Edita cantidades/notas de los platos actuales o agrega nuevos del catálogo.`;
+    detalle.innerHTML = `${cliStr}Edita cantidades/notas de los platos actuales o agrega nuevos del catálogo.` + AgloVerona.estadoHtml(p,true);
+    const cancelar = document.getElementById('btnCancelarPedidoAnexo');
+    if (cancelar) cancelar.disabled = !!AgloVerona.bloqueaAnular(p);
     banner.classList.remove('d-none');
 
     const bannerMesa = document.getElementById('bannerMesaOcupada');
@@ -684,6 +708,8 @@ function actualizarBannerAnexo(p) {
 
 function desvincularAnexoPedido(limpiarTodo = true) {
     comanda.pedidoIdAnexo = null;
+    mostrarEntregaAglo();
+    if (AgloVerona.activo) document.getElementById('agloMedio').value = '';
     const banner = document.getElementById('bannerPedidoAnexo');
     if (banner) banner.classList.add('d-none');
 
@@ -1303,7 +1329,15 @@ function renderComanda() {
     if (subTitleMobile) subTitleMobile.textContent = `${cantTotal} producto(s) - ${MONEDA} ${numberFormat(total)}`;
 }
 
+let guardandoComanda = false;
 async function enviarComandaACocina() {
+    if (guardandoComanda) return;
+    guardandoComanda = true;
+    try { return await guardarComandaCocina(); }
+    finally { guardandoComanda = false; }
+}
+
+async function guardarComandaCocina() {
     if (comanda.items.length === 0) {
         posAlert('La comanda debe tener al menos un ítem');
         return;
@@ -1364,11 +1398,19 @@ async function enviarComandaACocina() {
         }))
     };
 
+    const nuevaEntrega = AgloVerona.esNuevo(payload);
+    const medio = nuevaEntrega ? document.getElementById('agloMedio')?.value : '';
+    if (nuevaEntrega) {
+        const error = AgloVerona.validar(payload, medio);
+        if (error) return posAlert(error);
+        payload.telefono_cliente = payload.telefono_cliente.replace(/\D/g, '').slice(-10);
+    }
     const btn = document.getElementById('btnEnviarComanda');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Guardando comanda...';
 
     const res = await DB.crearPedido(payload);
+    const envio = nuevaEntrega && res.success ? await AgloVerona.vincular(res.pedido_id, medio) : null;
     btn.disabled = false;
     btn.innerHTML = '<i class="fa-solid fa-bell-concierge"></i> Confirmar Pedido / Enviar a Cocina';
 
@@ -1433,7 +1475,12 @@ async function enviarComandaACocina() {
         // Enviar automáticamente la comanda a cocina SOLO cuando es pedido nuevo o anexo con platos nuevos
         let estadoEnvioImpresion = null;
         if (!eraEdicionDeActivo || esAnexo) {
-            estadoEnvioImpresion = await abrirVentanaImpresionComanda(pedidoId, esAnexo, printData, { silencioso: true });
+            try {
+                estadoEnvioImpresion = await abrirVentanaImpresionComanda(pedidoId, esAnexo, printData, { silencioso: true });
+            } catch (error) {
+                if (!nuevaEntrega) throw error;
+                estadoEnvioImpresion = {mode:'sinAcuse'};
+            }
         }
 
         // Cerrar offcanvas interactivo en móviles
@@ -1462,13 +1509,15 @@ async function enviarComandaACocina() {
             title: tituloExito,
             html: `
                 ${descExito}
+                ${nuevaEntrega ? (envio ? AgloVerona.estadoHtml(envio) : '<p class="text-danger">' + AgloVerona.fallo + '</p>') : ''}
+                ${estadoEnvioImpresion?.mode === 'sinAcuse' ? '<p>No se pudo confirmar la impresión. Revisa cocina antes de reimprimir.</p>' : ''}
                 <div class="p-2 bg-light rounded text-start small border mb-2">
                     ${esAnexo && res.total_anexo ? `<div><b>Total anexado:</b> ${MONEDA} ${numberFormat(res.total_anexo)}</div>` : ''}
                     <div class="text-primary fw-bold mt-1"><b>Total actualizado de la orden:</b> ${MONEDA} ${numberFormat(res.nuevo_total || total)}</div>
                 </div>
                 <div class="small text-muted">Si necesitas reimprimir por alguna eventualidad o entregar la cuenta al cliente, elige una opción:</div>
             `,
-            icon: 'success',
+            icon: nuevaEntrega && !envio ? 'warning' : 'success',
             showDenyButton: true,
             showCancelButton: true,
             confirmButtonColor: '#0284c7',
@@ -2091,3 +2140,13 @@ async function eliminarProductoGestion(id) {
         }
     });
 }
+
+let revisionAcceso = 0;
+window.addEventListener('aglo-vista-autorizada', actualizarPedidosActivos);
+window.addEventListener('aglo-retirar-pedidos', () => {
+    revisionAcceso++;
+    pedidosActivosTotales = pedidosActivosTotales.filter(AgloVerona.ventaVisible);
+    renderPedidosClipNavbar();
+    poblarSelectsPedidosActivos();
+    renderModalPedidosActivos();
+});

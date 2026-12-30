@@ -4,6 +4,17 @@
  * Incluye llamadas a RPCs y fallbacks de respaldo
  */
 
+// Mantiene la operación local si no cargó el módulo de AGLO.
+if (!window.AgloVerona) {
+    const vinculado = p => ['aglo','pos'].includes(p?.aglo_origen);
+    const aviso = 'No se pudo cargar AGLO. Actualiza la página antes de operar este pedido.';
+    window.AgloVerona = Object.freeze({
+        activo: false, campos: '', esNuevo: () => false, integrado: vinculado,
+        ventaVisible: p => !vinculado(p), estadoHtml: () => '', conflicto: aviso,
+        bloqueaEditar: vinculado, bloqueaAnular: vinculado, bloqueaComanda: vinculado,
+        bloqueaCobro: vinculado, motivoCobro: () => aviso
+    });
+}
 const DB = {
     // -------------------------------------------------------------
     // 1. CONFIGURACIÓN DEL RESTAURANTE
@@ -539,7 +550,7 @@ const DB = {
             // 1. Obtener pedido actual
             const { data: pedidoActual, error: errPed } = await sb
                 .from('pedidos')
-                .select('id, total, subtotal, notas, mesa_id')
+                .select('id, total, subtotal, notas, mesa_id' + (window.AgloVerona?.campos || ''))
                 .eq('id', pedidoId)
                 .single();
 
@@ -547,6 +558,7 @@ const DB = {
                 throw new Error('No se encontró el pedido activo para anexar');
             }
 
+            if (window.AgloVerona?.bloqueaEditar(pedidoActual)) return { success:false, error:AgloVerona.conflicto };
             let subtotalAnexo = 0;
             const itemsDetalles = [];
             const itemsAnexadosParaCocina = [];
@@ -645,7 +657,7 @@ const DB = {
             const { data: pedidoActual, error: errPed } = await sb
                 .from('pedidos')
                 .select(`
-                    id, total, subtotal, notas, mesa_id, tipo_pedido, estado,
+                    id, total, subtotal, notas, mesa_id, tipo_pedido, estado${window.AgloVerona?.campos || ''},
                     pedido_detalles ( id, producto_id, cantidad, precio_unitario, subtotal, sabores, notas )
                 `)
                 .eq('id', pedidoId)
@@ -655,6 +667,10 @@ const DB = {
                 throw new Error('No se encontró el pedido activo para actualizar');
             }
 
+            if (window.AgloVerona?.bloqueaEditar(pedidoActual)) return { success:false, error:AgloVerona.conflicto };
+            if (window.AgloVerona?.activo && datos.tipo_pedido !== pedidoActual.tipo_pedido
+                && [datos.tipo_pedido, pedidoActual.tipo_pedido].includes('domicilio'))
+                return { success:false, error:'No se puede convertir una comanda activa en otra modalidad de domicilio.' };
             const detallesActuales = pedidoActual.pedido_detalles || [];
             const detallesActualesMap = {};
             detallesActuales.forEach(d => {
@@ -896,15 +912,23 @@ const DB = {
         }
 
         // 1. Intentar llamar al RPC atómico de PostgreSQL si no es anexo
+        const enviarAglo = window.AgloVerona?.esNuevo(datos);
+        if (enviarAglo) {
+            const errorEquipo = await AgloVerona.errorEquipo();
+            if (errorEquipo) return {success:false, error:errorEquipo};
+        }
         try {
             const { data, error } = await sb.rpc('crear_pedido', { p_datos: datos });
             if (!error && data && data.success) {
                 return data;
             }
+            // Evita duplicar la venta al reintentar.
+            if (enviarAglo && error?.code !== 'PGRST202') return {success:false, error:AgloVerona.incierto};
             if (error) {
                 console.warn('[DB] Fallback al método directo para crearPedido:', error.message);
             }
         } catch (e) {
+            if (enviarAglo) return {success:false, error:AgloVerona.incierto};
             console.warn('[DB] RPC crear_pedido no disponible, ejecutando en cliente:', e);
         }
 
@@ -936,7 +960,7 @@ const DB = {
                 const cant = Math.max(1, parseInt(item.cantidad || 1));
                 const prec = parseFloat(item.precio || 0);
 
-                await sb.from('pedido_detalles').insert({
+                const lineaCreada = await sb.from('pedido_detalles').insert({
                     pedido_id: pedido.id,
                     producto_id: prodId,
                     cantidad: cant,
@@ -946,6 +970,7 @@ const DB = {
                     notas: item.notas || null
                 });
 
+                if (enviarAglo && lineaCreada?.error) return { success:false, error:AgloVerona.incierto };
                 // Consultar inventario
                 const { data: prod } = await sb.from('productos').select('es_inventariable, stock_actual').eq('id', prodId).single();
                 if (prod && prod.es_inventariable) {
@@ -974,11 +999,12 @@ const DB = {
 
             return { success: true, pedido_id: pedido.id, message: `¡Pedido #${pedido.id} creado con éxito!` };
         } catch (err) {
+            if (enviarAglo) return {success:false, error:AgloVerona.incierto};
             return { success: false, error: err.message };
         }
     },
 
-    async cambiarEstadoPedido(pedidoId, nuevoEstado, usuarioId = null) {
+    async cambiarEstadoPedido(pedidoId, nuevoEstado, usuarioId = null, integrado = false) {
         const sb = window.getSupabase();
         if (!sb) return { success: false, error: 'Supabase no conectado' };
 
@@ -990,7 +1016,9 @@ const DB = {
                 p_usuario_id: usuarioId
             });
             if (!error && data && data.success) return data;
+            if (integrado && error?.code !== 'PGRST202') return {success:false, error:AgloVerona.conflicto};
         } catch (e) {
+            if (integrado) return {success:false, error:AgloVerona.conflicto};
             console.warn('[DB] Fallback cambiarEstadoPedido:', e);
         }
 
@@ -999,7 +1027,12 @@ const DB = {
             const { data: pedido } = await sb.from('pedidos').select('*').eq('id', pedidoId).single();
             if (!pedido) return { success: false, error: 'Pedido no encontrado' };
 
-            await sb.from('pedidos').update({ estado: nuevoEstado, actualizado_en: new Date().toISOString() }).eq('id', pedidoId);
+            if (integrado && AgloVerona.bloqueaAnular(pedido)) return {success:false,error:AgloVerona.conflicto};
+            const guardarEstado = sb.from('pedidos').update({ estado: nuevoEstado, actualizado_en: new Date().toISOString() }).eq('id', pedidoId);
+            if (integrado) {
+                const confirmado = await guardarEstado.in('estado',['abierto','en_preparacion','servido']).select('id').maybeSingle();
+                if (confirmado.error || !confirmado.data) return {success:false,error:AgloVerona.conflicto};
+            } else await guardarEstado;
 
             if (nuevoEstado === 'cancelado' && pedido.estado !== 'cancelado') {
                 const { data: detalles } = await sb.from('pedido_detalles').select('producto_id, cantidad').eq('pedido_id', pedidoId);
@@ -1044,13 +1077,14 @@ const DB = {
             // 1. Verificar que el pedido exista y esté activo (NUNCA cancelar pedidos ya pagados ni duplicar cancelación)
             const { data: pedido, error: errPed } = await sb
                 .from('pedidos')
-                .select('id, estado, mesa_id, notas')
+                .select('id, estado, mesa_id, notas' + (window.AgloVerona?.campos || ''))
                 .eq('id', pedidoId)
                 .single();
 
             if (errPed || !pedido) {
                 return { success: false, error: 'No se encontró el pedido para cancelar.' };
             }
+            if (window.AgloVerona?.bloqueaAnular(pedido)) return {success:false, error:AgloVerona.conflicto};
             if (pedido.estado === 'pagado') {
                 return { success: false, error: `El Pedido #${pedidoId} ya fue cobrado y registrado en caja. No se puede eliminar como pedido activo.` };
             }
@@ -1064,7 +1098,8 @@ const DB = {
                 : '[CANCELADO: Cuenta eliminada por usuario]';
             const notasNuevas = pedido.notas ? `${pedido.notas} | ${notaCancel}` : notaCancel;
 
-            await sb.from('pedidos').update({
+            const integrado = !!window.AgloVerona?.integrado(pedido);
+            if (!integrado) await sb.from('pedidos').update({
                 pago_efectivo: 0,
                 pago_tarjeta: 0,
                 pago_transferencia: 0,
@@ -1074,7 +1109,7 @@ const DB = {
             }).eq('id', pedidoId).in('estado', ['abierto', 'en_preparacion', 'servido']);
 
             // 3. Ejecutar cancelación (cambia estado a 'cancelado', devuelve stock inventariable y libera mesa)
-            const res = await this.cambiarEstadoPedido(pedidoId, 'cancelado', usuarioId);
+            const res = await this.cambiarEstadoPedido(pedidoId, 'cancelado', usuarioId, integrado);
             if (!res.success) {
                 return res;
             }
@@ -1498,7 +1533,7 @@ const DB = {
         // 3. Verificar estado y total actual del pedido en BD (evita doble cobro y cobro desactualizado)
         const { data: pedActual, error: errPed } = await sb
             .from('pedidos')
-            .select('id, estado, total, mesa_id')
+            .select('id, estado, total, mesa_id' + (window.AgloVerona?.campos || ''))
             .eq('id', pedidoId)
             .single();
 
@@ -1512,6 +1547,13 @@ const DB = {
             return { success: false, error: `El Pedido #${pedidoId} está cancelado y no puede cobrarse.` };
         }
 
+        if (window.AgloVerona?.integrado(pedActual)) {
+            if (AgloVerona.bloqueaCobro(pedActual)) return {success:false,error:AgloVerona.motivoCobro(pedActual)};
+            if (pedActual.aglo_origen === 'pos' && !pedActual.aglo_medio)
+                return {success:false,error:'Primero vincula el domicilio en Pedidos activos. No crees otra venta.'};
+            if (pedActual.estado !== 'servido')
+                return {success:false,error:'Primero marca el pedido como listo en Cocina. Así la comanda no desaparece antes de prepararla.'};
+        }
         const totalBD = this.roundMoney(pedActual.total);
         const sumaPagos = this.roundMoney(ef + tar + trf);
         if (Math.abs(sumaPagos - totalBD) > 0.01) {
@@ -1534,11 +1576,13 @@ const DB = {
         };
 
         // 4. Actualización con guard de estado para evitar doble cobro concurrente
-        const { data: pagado, error } = await sb
+        const cobro = sb
             .from('pedidos')
             .update(payload)
-            .eq('id', pedidoId)
-            .in('estado', ['abierto', 'en_preparacion', 'servido'])
+            .eq('id', pedidoId);
+        if (window.AgloVerona?.integrado(pedActual)) cobro.eq('total',pedActual.total);
+        const { data: pagado, error } = await cobro
+            .in('estado', window.AgloVerona?.integrado(pedActual) ? ['servido'] : ['abierto', 'en_preparacion', 'servido'])
             .select('id')
             .maybeSingle();
 

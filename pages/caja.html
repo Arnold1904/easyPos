@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <!-- Estilos del POS -->
     <link rel="stylesheet" href="/assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/aglo-atencion.css?v=verona30">
 </head>
 <body>
 
@@ -33,6 +34,7 @@
                         <span id="badgeEstadoTurnoCaja" class="badge bg-success-subtle text-success border border-success fw-bold px-2.5 py-1">Turno Abierto</span>
                     </div>
 
+                    <button id="agloEquipo" type="button" class="btn btn-outline-primary py-2" hidden>Vincular equipo</button>
                     <!-- Botones de Acción de Caja -->
                     <div class="d-flex flex-wrap align-items-center gap-2" id="cajaHeaderActions">
                         <!-- Generado dinámicamente según estado del turno -->
@@ -183,6 +185,7 @@
                                         </div>
                                     </div>
 
+                                    <div id="panelItemsListContainer" class="mb-3" hidden></div>
                                     <!-- Métodos Rápidos de Cobro -->
                                     <div class="mb-3">
                                         <label class="form-label small fw-bold text-secondary text-uppercase mb-1.5" style="font-size: 0.72rem;">Método de Pago:</label>
@@ -480,9 +483,13 @@
     <script src="/js/config.js?v=1.2"></script>
     <script src="/js/core/supabaseClient.js?v=1.2"></script>
     <script src="/js/core/auth.js?v=1.2"></script>
-    <script src="/js/core/db.js?v=1.4"></script>
+    <script src="/js/core/aglo-verona.js?v=verona28"></script>
+    <script src="/js/core/aglo-operaciones.js?v=verona30"></script>
+    <script src="/js/core/aglo-atencion.js?v=verona30"></script>
+    <script src="/js/core/aglo-pedidos.js?v=verona30"></script>
+    <script src="/js/core/db.js?v=verona31"></script>
     <script src="/js/core/printStation.js?v=1.4"></script>
     <script src="/js/core/ui.js?v=1.4"></script>
-    <script src="/js/pages/caja.js?v=1.4"></script>
+    <script src="/js/pages/caja.js?v=verona28"></script>
 </body>
 </html>

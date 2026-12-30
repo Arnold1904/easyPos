@@ -95,7 +95,9 @@ async function cargarComandasCocina(showLoading = false) {
         if (cambioOcultas) guardarComandasOcultasKds(ocultasSet);
 
         const pedidosVisibles = (pedidos || []).filter(
-            p => !(p.estado === 'servido' && ocultasSet.has(Number(p.id)))
+            p => !(p.aglo_origen === 'aglo' && p.estado === 'abierto')
+                && !p.aglo_ajustes?.cancelado && p.aglo_estado !== 'cancelado'
+                && !(p.estado === 'servido' && ocultasSet.has(Number(p.id)))
         );
         
         // Sonido de alerta si hay nuevas comandas
@@ -265,6 +267,9 @@ function renderComandas() {
             `;
         }
 
+        const remoto = c.aglo_origen === 'aglo';
+        const avisoListo = remoto ? '<div class="small p-3 rounded bg-primary-subtle text-primary-emphasis"><strong>Pedido AGLO · '
+            + escapeHtml(String(c.aglo_codigo || '')) + '</strong><br>Cuando esté listo, avisa a caja para marcarlo en Pedidos AGLO.</div>' : '';
         // Botón de estado según tipo
         let textoListo = 'Marcar como Listo / Servido';
         let textoYaServido = 'Servido a la mesa';
@@ -329,7 +334,7 @@ function renderComandas() {
 
                     <!-- Pie de la comanda: Acción de Cambio de Estado -->
                     <div class="card-footer bg-transparent p-3 border-top">
-                        ${!isServido ? `
+                        ${!isServido && remoto ? avisoListo : !isServido ? `
                             <button 
                                 type="button" 
                                 class="btn btn-success w-100 py-3 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-sm rounded-3"
@@ -344,7 +349,7 @@ function renderComandas() {
                             <div class="d-flex flex-column gap-2">
                                 <div class="d-flex align-items-center justify-content-between p-2 bg-success-subtle text-success rounded text-center small fw-semibold">
                                     <span><i class="fa-solid fa-bell-concierge me-1"></i> ${textoYaServido}</span>
-                                    <small class="text-muted">(Esperando pago)</small>
+                                    <small class="text-muted">${remoto ? "Pedidos AGLO" : "(Esperando pago)"}</small>
                                 </div>
                                 <button 
                                     type="button" 
@@ -417,6 +422,9 @@ function formatoTiempo(segundos) {
 // 5. ACCIONES DE COMANDA
 // ==========================================
 async function marcarComandaLista(pedidoId) {
+    const orden = comandasActivas.find(p => String(p.id) === String(pedidoId));
+    if (!orden) return posAlert('Actualiza cocina antes de cambiar este pedido.');
+    if (orden.aglo_origen === 'aglo') return posAlert('Avisa a caja para marcarlo en Pedidos AGLO.');
     const btn = document.getElementById('btn_servir_' + pedidoId);
     if (btn) {
         btn.disabled = true;

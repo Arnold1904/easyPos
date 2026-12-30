@@ -164,7 +164,10 @@ async function cargarPedidosPendientes(showLoading = true) {
         grid.innerHTML = '<div class="col-12 text-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2"></span> Buscando pedidos por cobrar...</div>';
     }
 
-    pedidosPorCobrar = await DB.obtenerPedidosActivos();
+    const stamp = revisionAcceso;
+    const activos = await DB.obtenerPedidosActivos();
+    if (stamp !== revisionAcceso) return;
+    pedidosPorCobrar = activos.filter(AgloVerona.ventaVisible);
 
     // Actualizar KPIs de pendientes
     const totalPorCobrar = pedidosPorCobrar.reduce((acc, p) => acc + parseFloat(p.total || 0), 0);
@@ -192,7 +195,8 @@ async function cargarPedidosPendientes(showLoading = true) {
         const idAConsultar = urlPedidoId || pedidoPorSeleccionar?.id;
         if (idAConsultar) {
             const pedidoFresco = await DB.obtenerPedidoPorId(idAConsultar);
-            if (pedidoFresco) {
+            if (stamp !== revisionAcceso) return;
+            if (pedidoFresco && AgloVerona.ventaVisible(pedidoFresco) && !['pagado', 'cancelado'].includes(pedidoFresco.estado)) {
                 const idx = pedidosPorCobrar.findIndex(x => x.id === pedidoFresco.id);
                 if (idx !== -1) {
                     pedidosPorCobrar[idx] = pedidoFresco;
@@ -217,7 +221,7 @@ async function cargarPedidosPendientes(showLoading = true) {
             seleccionarPedidoParaCobro(pedidosPorCobrar[0].id, false);
         } else {
             if (window.PrintStation && typeof window.PrintStation.limpiarUltimoAnexo === 'function') {
-                window.PrintStation.limpiarUltimoAnexo(cobroId);
+                window.PrintStation.limpiarUltimoAnexo(pedidoCobroActual.id);
             }
 
             limpiarPanelCobro();
@@ -337,6 +341,7 @@ function renderPedidosCobro() {
 
                     <!-- Datos del Pedido -->
                     <div class="card-body p-3 d-flex flex-column">
+                        ${AgloVerona.estadoHtml(p)}
                         <div class="d-flex justify-content-between align-items-center text-secondary small mb-2">
                             <span class="text-truncate" style="max-width: 140px;"><i class="fa-solid fa-user me-1 text-primary"></i>${escapeHtml(mesero)}</span>
                             ${p.cliente_nombre ? `<span class="text-truncate fw-semibold" style="max-width: 130px;"><i class="fa-solid fa-tag me-1"></i>${escapeHtml(p.cliente_nombre)}</span>` : ''}
@@ -367,7 +372,12 @@ function seleccionarPedidoParaCobro(pedidoId, smoothScroll = true) {
     const p = pedidosPorCobrar.find(x => x.id === pedidoId);
     if (!p) return;
 
+    if (!AgloVerona.ventaVisible(p)) return;
     pedidoCobroActual = p;
+    const remoto = AgloVerona.integrado(p) && p.aglo_origen === 'aglo';
+    document.querySelectorAll('.btn-quick-pay').forEach(b => {
+        b.disabled = !!remoto;
+    });
 
     // Resaltar tarjeta seleccionada en la grilla izquierda
     document.querySelectorAll('.cobro-card-item').forEach(card => card.classList.remove('selected'));
@@ -419,7 +429,12 @@ function seleccionarPedidoParaCobro(pedidoId, smoothScroll = true) {
     if (lblCant) lblCant.textContent = detalles.length;
 
     const containerItems = document.getElementById('panelItemsListContainer');
+    const imprimir = document.querySelector('[onclick="reimprimirComandaDesdePanel()"]');
+    if (imprimir) imprimir.disabled = !!AgloVerona.bloqueaComanda(p);
+    const anular = document.querySelector('[onclick="cancelarPedidoDesdePanel()"]');
+    if (anular) anular.disabled = !!AgloVerona.bloqueaAnular(p);
     if (containerItems) {
+        containerItems.hidden = !AgloVerona.integrado(p);
         let htmlItems = '';
         detalles.forEach(it => {
             const cant = it.cantidad || 1;
@@ -439,11 +454,13 @@ function seleccionarPedidoParaCobro(pedidoId, smoothScroll = true) {
                 </div>
             `;
         });
-        containerItems.innerHTML = htmlItems || '<div class="text-muted small text-center py-2">Sin productos</div>';
+        containerItems.innerHTML = AgloVerona.estadoHtml(p,true) + (htmlItems || '<div class="text-muted small text-center py-2">Sin productos</div>');
     }
 
-    // Por defecto: Todo en Efectivo para cobro ultra rápido
-    seleccionarMetodoRapido('efectivo');
+    // Sugiere el medio de pago del pedido.
+    const porTransferencia = AgloVerona.integrado(p) && p.aglo_origen === 'aglo'
+        && ['transfer', 'nequi', 'daviplata'].includes(p.aglo_medio);
+    seleccionarMetodoRapido(porTransferencia ? 'transferencia' : 'efectivo');
 
     // En pantallas móviles / tablets (< 992px), deslizar hacia el panel
     if (smoothScroll && window.innerWidth < 992) {
@@ -474,12 +491,14 @@ function imprimirPrecuentaDesdePanel() {
 
 function reimprimirComandaDesdePanel() {
     if (pedidoCobroActual) {
+        if (AgloVerona.bloqueaComanda(pedidoCobroActual)) return posAlert('Revisa el estado del pedido antes de reimprimir.');
         UI.reimprimirComandaInteractiva(pedidoCobroActual.id);
     }
 }
 
 async function cancelarPedidoDesdePanel() {
     if (!pedidoCobroActual) return;
+    if (AgloVerona.bloqueaAnular(pedidoCobroActual)) return posAlert(AgloVerona.conflicto);
     await UI.confirmarYCancelarPedido(pedidoCobroActual, async () => {
         limpiarPanelCobro();
         await cargarPedidosPendientes(false);
@@ -527,13 +546,13 @@ function seleccionarMetodoRapido(metodo) {
         if (vistaTar) vistaTar.classList.remove('d-none');
         const lblTar = document.getElementById('lblTotalTarjetaView');
         if (lblTar) lblTar.textContent = `${MONEDA} ${numberFormat(total)}`;
-        if (btn) btn.disabled = false;
+        if (btn) btn.disabled = AgloVerona.bloqueaCobro(pedidoCobroActual);
     } else if (metodo === 'transferencia') {
         document.getElementById('btnQuickTrf')?.classList.add('active');
         if (vistaTrf) vistaTrf.classList.remove('d-none');
         const lblTrf = document.getElementById('lblTotalTransferenciaView');
         if (lblTrf) lblTrf.textContent = `${MONEDA} ${numberFormat(total)}`;
-        if (btn) btn.disabled = false;
+        if (btn) btn.disabled = AgloVerona.bloqueaCobro(pedidoCobroActual);
     } else if (metodo === 'mixto') {
         document.getElementById('btnQuickMix')?.classList.add('active');
         if (vistaMix) vistaMix.classList.remove('d-none');
@@ -556,7 +575,7 @@ function calcularCambioEfectivoSimple() {
 
     const btn = document.getElementById('btnConfirmarCobro');
     if (btn) {
-        btn.disabled = (valorRecibido < total);
+        btn.disabled = AgloVerona.bloqueaCobro(pedidoCobroActual) || valorRecibido < total;
     }
 }
 
@@ -605,7 +624,7 @@ function calcularBalanceMultipago() {
             lblFaltante.className = 'fs-6 fw-bold text-success';
         }
         if (secBalance) secBalance.className = 'p-2.5 rounded-3 bg-success bg-opacity-10 border border-success d-flex justify-content-between align-items-center';
-        if (btn) btn.disabled = false;
+        if (btn) btn.disabled = AgloVerona.bloqueaCobro(pedidoCobroActual);
     } else if (diferencia > 0) {
         // Falta dinero
         if (lblTexto) lblTexto.innerHTML = '<i class="fa-solid fa-clock text-secondary me-1"></i> Falta por cubrir:';
@@ -643,6 +662,7 @@ async function procesarPagoPedido() {
         return;
     }
 
+    if (AgloVerona.bloqueaCobro(pedidoCobroActual)) return posAlert(AgloVerona.motivoCobro(pedidoCobroActual));
     const cobroId = pedidoCobroActual.id;
     const cobroTotal = DB.roundMoney(document.getElementById('panelCobroTotal')?.getAttribute('data-total') || pedidoCobroActual.total || 0);
 
@@ -774,7 +794,7 @@ async function procesarPagoPedido() {
             } else if (metodoCobroActivo === 'mixto') {
                 calcularBalanceMultipago();
             } else {
-                btn.disabled = false;
+                btn.disabled = AgloVerona.bloqueaCobro(pedidoCobroActual);
             }
         }
     }
@@ -929,7 +949,10 @@ async function abrirModalCierreCaja() {
 
     // Refrescar resumen y cuentas abiertas antes de mostrar el modal de arqueo
     await cargarEstadoCaja();
-    pedidosPorCobrar = await DB.obtenerPedidosActivos();
+    const stamp = revisionAcceso;
+    const activos = await DB.obtenerPedidosActivos();
+    if (stamp !== revisionAcceso) return;
+    pedidosPorCobrar = activos.filter(AgloVerona.ventaVisible);
 
     if (!turnoActivo || !resumenCaja) {
         posAlert('El turno de caja ya no se encuentra abierto.');
@@ -1100,3 +1123,17 @@ async function confirmarCierreCaja() {
         if (btn) btn.disabled = false;
     }
 }
+
+let revisionAcceso = 0;
+window.addEventListener('aglo-vista-autorizada', () => cargarPedidosPendientes(false));
+window.addEventListener('aglo-retirar-pedidos', () => {
+    revisionAcceso++;
+    pedidosPorCobrar = pedidosPorCobrar.filter(AgloVerona.ventaVisible);
+    if (pedidoCobroActual && !AgloVerona.ventaVisible(pedidoCobroActual)) {
+        limpiarPanelCobro();
+        for (const id of ['panelCobroSubheader','panelCobroPedidoId','panelItemsListContainer','panelCobroTotal'])
+            document.getElementById(id)?.replaceChildren();
+        document.getElementById('panelCobroTotal')?.removeAttribute('data-total');
+    }
+    renderPedidosCobro();
+});
