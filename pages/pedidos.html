@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <!-- Estilos del POS -->
     <link rel="stylesheet" href="/assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/aglo-atencion.css?v=verona30">
 </head>
 <body>
 
@@ -34,6 +35,7 @@
                         </p>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button id="agloEquipo" type="button" class="btn btn-outline-primary py-2" hidden>Vincular equipo</button>
                         <!-- Botón Comanda para Móviles (Abre la comanda interactiva sin bajar) -->
                         <button type="button" class="btn btn-primary px-3 py-2 fw-semibold d-lg-none d-flex align-items-center gap-2 shadow-sm" onclick="abrirComandaInteractive()" style="border-radius: 8px;">
                             <i class="fa-solid fa-receipt"></i>
@@ -181,6 +183,18 @@
                                             </div>
                                             <input type="text" class="form-control form-control-sm mb-1.5 rounded-3" id="inputTelDom" placeholder="Teléfono de contacto *">
                                             <input type="text" class="form-control form-control-sm rounded-3" id="inputDirDomicilio" placeholder="Dirección de entrega *">
+                                            <div id="agloEntrega" class="mt-2" hidden>
+                                                <label for="agloMedio" class="form-label small fw-semibold mb-1">Pago previsto *</label>
+                                                <select class="form-select form-select-sm" id="agloMedio" aria-describedby="agloEntregaAyuda">
+                                                    <option value="">Elige un medio</option>
+                                                    <option value="cash">Efectivo</option>
+                                                    <option value="transfer">Transferencia</option>
+                                                    <option value="nequi">Nequi</option>
+                                                    <option value="daviplata">DaviPlata</option>
+                                                </select>
+                                                <div class="small text-secondary" id="agloEntregaAyuda">Al enviar a cocina, AGLO recibe la solicitud de reparto para revisión. El domicilio se gestiona aparte. Esto no registra un cobro.</div>
+                                            </div>
+                                            <button id="agloSeguimiento" type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="AgloVerona.seguimiento()" hidden>Ver domicilios de AGLO</button>
                                         </div>
 
                                         <!-- Banner de Edición / Anexo a Pedido Activo (Domicilio / Llevar / Mesa) -->
@@ -630,11 +644,15 @@
     <script src="/js/config.js?v=1.2"></script>
     <script src="/js/core/supabaseClient.js?v=1.2"></script>
     <script src="/js/core/auth.js?v=1.2"></script>
-    <script src="/js/core/db.js?v=1.4"></script>
+    <script src="/js/core/aglo-verona.js?v=verona28"></script>
+    <script src="/js/core/aglo-operaciones.js?v=verona30"></script>
+    <script src="/js/core/aglo-atencion.js?v=verona30"></script>
+    <script src="/js/core/aglo-pedidos.js?v=verona30"></script>
+    <script src="/js/core/db.js?v=verona31"></script>
     <script src="/js/core/printStation.js?v=1.4"></script>
     <script src="/js/core/imageOptimizer.js?v=1.2"></script>
     <script src="/js/pages/categorias.js?v=1.2"></script>
     <script src="/js/core/ui.js?v=1.4"></script>
-    <script src="/js/pages/pedidos.js?v=1.4"></script>
+    <script src="/js/pages/pedidos.js?v=verona31"></script>
 </body>
 </html>
