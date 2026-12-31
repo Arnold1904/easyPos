@@ -1,4 +1,4 @@
-window.EASYPOS_AGLO = Object.freeze({ local: 'verona', activo: true });
+window.EASYPOS_AGLO = Object.freeze({ local: 'verona', activo: false });
 window.AgloVerona = (() => {
     'use strict';
     const activo = window.EASYPOS_AGLO.local === 'verona' && window.EASYPOS_AGLO.activo === true;
@@ -15,15 +15,16 @@ window.AgloVerona = (() => {
         retry_scheduled: 'Nuevo intento programado'
     };
     const etiqueta = (lista, valor) => Object.hasOwn(lista, valor) ? lista[valor] : 'Por verificar';
-    const integrado = p => activo && p && ['pos', 'aglo'].includes(p.aglo_origen);
+    // Una pausa solo afecta a las ventas nuevas.
+    const integrado = p => !!p && ['pos', 'aglo'].includes(p.aglo_origen);
     const esNuevo = p => activo && p.tipo_pedido === 'domicilio' && !p.pedido_id_anexo;
-    const bloqueaAnular = p => integrado(p) && (p.aglo_origen === 'aglo'
+    const bloqueaAnular = p => integrado(p) && (!activo || p.aglo_origen === 'aglo'
         || ['assigned', 'picked_up', 'delivered', 'retry_scheduled'].includes(p.aglo_reparto));
-    const bloqueaEditar = p => integrado(p) && (p.aglo_origen === 'aglo' || !!p.aglo_medio
+    const bloqueaEditar = p => integrado(p) && (!activo || p.aglo_origen === 'aglo' || !!p.aglo_medio
         || p.aglo_estado !== 'sin_medio' || !!p.aglo_codigo || !!p.aglo_reparto);
     const campos = activo ? ',aglo_origen,aglo_estado,aglo_medio,aglo_codigo,aglo_reparto,aglo_domicilio,aglo_ajustes' : '';
     const abiertos = ['abierto', 'en_preparacion', 'servido'];
-    const pendiente = p => integrado(p) && p.tipo_pedido === 'domicilio' && p.aglo_origen === 'pos'
+    const pendiente = p => activo && integrado(p) && p.tipo_pedido === 'domicilio' && p.aglo_origen === 'pos'
         && abiertos.includes(p.estado) && !bloqueaEditar(p) && p.aglo_medio === null;
     const fallo = 'No se confirmó el enlace. En Pedidos activos busca la comanda y elige «Vincular a AGLO». No crees otra venta.';
     const conflicto = 'Coordina los cambios de esta comanda con la central de AGLO.';
@@ -139,10 +140,11 @@ window.AgloVerona = (() => {
 
     const codigoValido = codigo => typeof codigo === 'string' && /^(?:ML-(?:[A-F0-9]{8}|[0-9]{12})|ME-[A-F0-9]{10})$/.test(codigo);
     const ventaVisible = p => !integrado(p) || p.aglo_origen !== 'aglo' || !!window.AgloPedidos?.permitido();
-    const bloqueaComanda = p => integrado(p) && (p.aglo_ajustes?.cancelado === true || p.aglo_estado === 'cancelado'
+    const bloqueaComanda = p => integrado(p) && (!activo || p.aglo_ajustes?.cancelado === true || p.aglo_estado === 'cancelado'
         || (p.aglo_origen === 'aglo' && (p.estado === 'abierto' || !ventaVisible(p))));
     function motivoCobro(p) {
         if (!integrado(p)) return '';
+        if (!activo) return 'Pedido vinculado a AGLO. Revisa el estado con la central antes de cobrar.';
         if (p.aglo_ajustes?.cancelado === true || p.aglo_estado === 'cancelado')
             return 'Cancelado en AGLO. Avisa a cocina y revisa los pagos.';
         if (p.aglo_ajustes?.verificar_pago === true)
@@ -156,6 +158,7 @@ window.AgloVerona = (() => {
     const bloqueaCobro = p => !!motivoCobro(p);
     function estadoHtml(p, permiteRecuperar = false) {
         if (!integrado(p)) return '';
+        if (!activo) return '<span class="badge bg-secondary">Vinculado a AGLO · Consultar con caja</span>';
         const codigo = p.aglo_codigo ? ' · ' + escapeHtml(String(p.aglo_codigo)) : '';
         const reparto = p.aglo_reparto ? '<br>Reparto · ' + etiqueta(repartos, p.aglo_reparto) : '';
         const previsto = p.aglo_medio ? '<br>Pago previsto · ' + etiqueta(medios, p.aglo_medio) : '';
