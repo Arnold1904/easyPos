@@ -8,7 +8,9 @@ module.exports = async function handler(req, res) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (process.env.EASYPOS_AGLO_ENABLED !== 'true' || process.env.VERCEL_ENV === 'preview') return end(404);
+    // Las pestañas anteriores también deben respetar la pausa de caja.
+    const pausaVerona = true;
+    if (pausaVerona || process.env.EASYPOS_AGLO_ENABLED !== 'true' || process.env.VERCEL_ENV === 'preview') return end(404);
     const https = v => /^https:\/\/[a-z0-9.-]+$/.test(v || '');
     if (!https(origin) || !https(bridge) || origin === bridge) return end(404);
     if (req.method !== 'POST') return end(405);
